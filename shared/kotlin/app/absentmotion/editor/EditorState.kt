@@ -258,6 +258,8 @@ class EditorState(
     var quickEffectsOpen by mutableStateOf(false)
 
     var exportOpen by mutableStateOf(false)
+
+    var aiOpen by mutableStateOf(false)
     internal var tutorialAnimation by mutableStateOf<Long?>(null)
 
     var toolPage: Pair<Long?, Int> = null to 0

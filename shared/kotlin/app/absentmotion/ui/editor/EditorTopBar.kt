@@ -181,6 +181,10 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
         }
         if (layer == null) {
             ToolBadges()
+            Box(cell.enterFade().clickable { act { state.aiOpen = true } }, contentAlignment = Alignment.Center) {
+                Text("AI", color = color, fontSize = 13.sp)
+                HoldName("AI Copilot")
+            }
             TopButton(ChromeIcons.Gear, stringResource(R.string.topbar_project_settings), color, cell.enterFade().tutorialTarget("gear")) { act { settingsOpen = true } }
             val exportLabel = stringResource(R.string.topbar_export_share)
             val export = {
