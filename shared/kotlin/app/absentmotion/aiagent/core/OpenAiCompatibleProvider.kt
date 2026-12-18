@@ -112,6 +112,7 @@ class OpenAiCompatibleProvider : AiProvider {
                     if (t.isNotEmpty()) append(t)
                 }
             }
+            null -> ""
             else -> message.optString("content", "")
         }
         return AiResponse(
