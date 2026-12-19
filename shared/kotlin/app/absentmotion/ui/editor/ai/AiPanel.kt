@@ -1,11 +1,20 @@
 package app.absentmotion.ui.editor.ai
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -17,10 +26,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.absentmotion.aiagent.AiAgentService
 import app.absentmotion.aiagent.control.EditorTransaction
 import app.absentmotion.aiagent.core.AiCancellationToken
@@ -33,7 +46,8 @@ import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+
+private enum class AiTab { COMMAND, QUICK, STYLE, SETTINGS }
 
 @Composable
 fun AiPanel(state: EditorState, onClose: () -> Unit) {
@@ -41,203 +55,245 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val service = remember { AiAgentService(AiConfigStore(context)) }
     val tx = remember { EditorTransaction(state) }
+    var tab by remember { mutableStateOf(AiTab.COMMAND) }
     var config by remember { mutableStateOf(AiProviderConfig()) }
     var instruction by remember { mutableStateOf("") }
-    var response by remember { mutableStateOf("") }
-    var planJson by remember { mutableStateOf("") }
-    var lastPlan by remember { mutableStateOf<AiPlanResult?>(null) }
-    var toolName by remember { mutableStateOf("inspect_project_settings") }
-    var toolArgs by remember { mutableStateOf("{}") }
-    var toolResult by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Not configured") }
+    var status by remember { mutableStateOf("Prêt") }
+    var result by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var cancel by remember { mutableStateOf<AiCancellationToken?>(null) }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lastPlan by remember { mutableStateOf<AiPlanResult?>(null) }
 
     LaunchedEffect(Unit) {
         config = withContext(Dispatchers.IO) { service.loadConfig() }
-        status = if (config.isConfigured()) "Ready (${config.provider.label}, ${config.model})" else "Configure a provider to start"
+        status = if (config.isConfigured()) "Prêt (${config.provider.label} • ${config.model})" else "Configure le provider, la clé API et le modèle."
     }
 
-    Column(
+    val shape = RoundedCornerShape(18.dp)
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .widthIn(min = 320.dp, max = 440.dp)
+            .heightIn(max = 620.dp)
+            .clip(shape)
+            .background(Color(0xF2191C22))
+            .border(1.dp, Am.Line, shape)
+            .padding(14.dp)
     ) {
-        Text("AbsentMotion AI", color = Am.OnDark)
-        Text("Copilot + tool execution (Milestone 2 slice). The AI can inspect context, propose a plan, and execute approved tool-mapped steps. Review before executing.", color = Am.OnDark)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Assistant IA", color = Am.OnDark, fontSize = 17.sp)
+                    Text("Commande, actions rapides, style et réglages.", color = Am.OnDarkDim, fontSize = 12.sp)
+                }
+                Text("Fermer", color = Am.OnDarkDim, modifier = Modifier.clickable { onClose() }.padding(8.dp), fontSize = 13.sp)
+            }
 
-        Text("Provider", color = Am.OnDark)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AiProviderType.entries.forEach { type ->
-                TextButton(onClick = {
-                    config = config.copy(provider = type, endpoint = if (config.endpoint.isBlank() || config.endpoint == config.provider.defaultEndpoint) type.defaultEndpoint else config.endpoint)
-                }) { Text(type.label, color = if (config.provider == type) Am.Accent else Am.OnDark) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("Commande", tab == AiTab.COMMAND) { tab = AiTab.COMMAND }
+                Chip("Actions", tab == AiTab.QUICK) { tab = AiTab.QUICK }
+                Chip("Style", tab == AiTab.STYLE) { tab = AiTab.STYLE }
+                Chip("Réglages", tab == AiTab.SETTINGS) { tab = AiTab.SETTINGS }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
+
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (tab) {
+                    AiTab.COMMAND -> {
+                        Text("Dis à l’IA ce que tu veux faire.", color = Am.OnDark, fontSize = 13.sp)
+                        OutlinedTextField(
+                            value = instruction,
+                            onValueChange = { instruction = it },
+                            label = { Text("Ex: Coupe les silences et rends la vidéo plus dynamique") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionButton("Planifier + exécuter", enabled = !busy && instruction.isNotBlank(), accent = true) {
+                                val token = AiCancellationToken(); cancel = token; busy = true; status = "Analyse du projet..."
+                                scope.launch {
+                                    try {
+                                        val planResult = withContext(Dispatchers.IO) { service.plan(state, instruction, config, token) }
+                                        lastPlan = planResult
+                                        when (planResult) {
+                                            is AiPlanResult.Ready -> {
+                                                status = "Exécution du plan..."
+                                                val exec = withContext(Dispatchers.Default) { service.executePlan(state, tx, planResult.plan, approved = true) }
+                                                result = if (exec.ok) "Terminé.\n${exec.toJson().toString(2)}" else "Plan partiellement exécuté.\n${exec.toJson().toString(2)}"
+                                                status = if (exec.ok) "Terminé" else "Arrêté (rollback si échec)"
+                                            }
+                                            is AiPlanResult.Invalid -> {
+                                                result = "Plan invalide:\n${planResult.errors.joinToString("\n")}\n\n${planResult.rawText}"
+                                                status = "Plan invalide"
+                                            }
+                                            is AiPlanResult.Error -> {
+                                                result = planResult.message + "\n\n" + planResult.rawText
+                                                status = "Erreur de planification"
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        status = "Erreur"
+                                        result = e.message ?: e::class.java.simpleName
+                                    } finally { busy = false }
+                                }
+                            }
+                            ActionButton("Répondre", enabled = !busy && instruction.isNotBlank()) {
+                                val token = AiCancellationToken(); cancel = token; busy = true; status = "Réponse en cours..."
+                                scope.launch {
+                                    try {
+                                        val text = withContext(Dispatchers.IO) { service.ask(state, instruction, config, token) }
+                                        result = text
+                                        status = "Réponse reçue"
+                                    } catch (e: Exception) {
+                                        status = "Erreur"
+                                        result = e.message ?: e::class.java.simpleName
+                                    } finally { busy = false }
+                                }
+                            }
+                        }
+                        if (busy) {
+                            TextButton(onClick = { cancel?.cancel(); status = "Annulé" }) { Text("Annuler", color = Am.OnDarkDim) }
+                        }
+                    }
+
+                    AiTab.QUICK -> {
+                        Text("Actions rapides (réelles, sur le projet actuel).", color = Am.OnDark, fontSize = 13.sp)
+                        QuickAction("Inspecter le projet") {
+                            scope.launch { result = withContext(Dispatchers.Default) { service.projectContext(state).toString(2) }; status = "Projet inspecté" }
+                        }
+                        QuickAction("Infos clip sélectionné") {
+                            scope.launch {
+                                val res = withContext(Dispatchers.Default) { service.toolRegistry(state).execute("inspect_selected_clip", org.json.JSONObject()) }
+                                result = res.toJson().toString(2); status = if (res.ok) "Clip inspecté" else "Aucun clip sélectionné"
+                            }
+                        }
+                        QuickAction("Supprimer les silences (clip sélectionné)") {
+                            val id = state.selectedId
+                            if (id == null) { status = "Sélectionne un clip audio/vidéo d'abord"; result = "" }
+                            else scope.launch {
+                                busy = true; status = "Détection des silences..."
+                                try {
+                                    val res = withContext(Dispatchers.Default) {
+                                        service.executeTool(state, tx, "remove_silence", org.json.JSONObject().put("layerId", id))
+                                    }
+                                    result = res.toJson().toString(2)
+                                    status = if (res.ok) "Silences traités" else "Échec suppression silences"
+                                } catch (e: Exception) { status = "Erreur"; result = e.message ?: e.toString() }
+                                finally { busy = false }
+                            }
+                        }
+                        QuickAction("Masquer le calque sélectionné") {
+                            runTool(service, state, tx, "set_layer_visibility", """{"layerId": ${state.selectedId ?: -1}, "hidden": true}""", scope) { result = it; status = "Action terminée" }
+                        }
+                        QuickAction("Afficher le calque sélectionné") {
+                            runTool(service, state, tx, "set_layer_visibility", """{"layerId": ${state.selectedId ?: -1}, "hidden": false}""", scope) { result = it; status = "Action terminée" }
+                        }
+                        QuickAction("Annuler (Undo)") {
+                            scope.launch { val r = withContext(Dispatchers.Default) { service.executeTool(state, tx, "undo", org.json.JSONObject()) }; result = r.toJson().toString(2); status = "Undo" }
+                        }
+                        QuickAction("Rétablir (Redo)") {
+                            scope.launch { val r = withContext(Dispatchers.Default) { service.executeTool(state, tx, "redo", org.json.JSONObject()) }; result = r.toJson().toString(2); status = "Redo" }
+                        }
+                        Text("Les actions complexes (silences, montage auto, style) utilisent l’onglet Commande.", color = Am.OnDarkDim, fontSize = 12.sp)
+                    }
+
+                    AiTab.STYLE -> {
+                        Text("Style de montage (apprentissage)", color = Am.OnDark, fontSize = 14.sp)
+                        Text("Le profil de style local est en cours d’intégration (Task 005). Pour l’instant, l’IA utilise le contexte du projet et tes instructions explicites.", color = Am.OnDarkDim, fontSize = 12.sp)
+                        Text("Priorité : tes instructions actuelles > préférences apprises.", color = Am.OnDarkDim, fontSize = 12.sp)
+                    }
+
+                    AiTab.SETTINGS -> {
+                        Text("Provider", color = Am.OnDark, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AiProviderType.entries.forEach { type ->
+                                Chip(type.label, config.provider == type) {
+                                    config = config.copy(provider = type, endpoint = if (config.endpoint.isBlank() || config.endpoint == config.provider.defaultEndpoint) type.defaultEndpoint else config.endpoint)
+                                }
+                            }
+                        }
+                        OutlinedTextField(value = config.endpoint, onValueChange = { config = config.copy(endpoint = it) }, label = { Text("Endpoint API") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = config.model, onValueChange = { config = config.copy(model = it) }, label = { Text("Modèle") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = config.apiKey, onValueChange = { config = config.copy(apiKey = it) }, label = { Text("Clé API (stockée chiffrée)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionButton("Sauver", enabled = !busy, accent = true) {
+                                scope.launch {
+                                    status = "Sauvegarde..."
+                                    withContext(Dispatchers.IO) { service.saveConfig(config) }
+                                    config = withContext(Dispatchers.IO) { service.loadConfig() }
+                                    status = if (config.isConfigured()) "Config sauvegardée" else "Config incomplète"
+                                }
+                            }
+                            ActionButton("Charger modèles", enabled = !busy) {
+                                busy = true; status = "Chargement des modèles..."
+                                scope.launch {
+                                    try {
+                                        val found = withContext(Dispatchers.IO) { service.discoverModels(config) }
+                                        models = found.map { it.id }
+                                        status = if (models.isEmpty()) "Aucun modèle trouvé" else "${models.size} modèles trouvés"
+                                        if (models.isNotEmpty()) result = models.take(50).joinToString("\n")
+                                    } catch (e: Exception) {
+                                        status = "Échec découverte modèles"
+                                        result = e.message ?: e::class.java.simpleName
+                                    } finally { busy = false }
+                                }
+                            }
+                        }
+                        if (models.isNotEmpty()) {
+                            Text("Modèles (toucher pour sélectionner)", color = Am.OnDarkDim, fontSize = 12.sp)
+                            models.take(30).forEach { m ->
+                                Text(m, color = if (config.model == m) Am.Accent else Am.OnDark, modifier = Modifier.fillMaxWidth().clickable { config = config.copy(model = m) }.padding(vertical = 6.dp), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (result.isNotBlank()) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
+                    Text("Résultat", color = Am.OnDarkDim, fontSize = 12.sp)
+                    Text(result, color = Am.OnDark, fontSize = 12.sp)
+                }
+                Text("Statut: $status", color = if (busy) Am.Accent else Am.OnDarkDim, fontSize = 12.sp)
             }
         }
+    }
+}
 
-        OutlinedTextField(
-            value = config.endpoint,
-            onValueChange = { config = config.copy(endpoint = it) },
-            label = { Text("API endpoint") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = config.model,
-            onValueChange = { config = config.copy(model = it) },
-            label = { Text("Model ID") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = config.apiKey,
-            onValueChange = { config = config.copy(apiKey = it) },
-            label = { Text("API key (stored encrypted on device)") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-        )
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) Am.Accent.copy(alpha = 0.20f) else Am.PanelInset
+    val fg = if (selected) Am.Accent else Am.OnDarkDim
+    Box(
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bg)
+            .border(1.dp, if (selected) Am.Accent.copy(alpha = 0.45f) else Am.Line, RoundedCornerShape(10.dp))
+            .clickable { onClick() }.padding(horizontal = 10.dp, vertical = 7.dp)
+    ) { Text(label, color = fg, fontSize = 12.sp) }
+}
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = {
-                scope.launch {
-                    status = "Saving config..."
-                    withContext(Dispatchers.IO) { service.saveConfig(config) }
-                    val loaded = withContext(Dispatchers.IO) { service.loadConfig() }
-                    config = loaded
-                    status = if (loaded.isConfigured()) "Saved. Ready (${loaded.provider.label}, ${loaded.model})" else "Saved, but config is incomplete"
-                }
-            }) { Text("Save config", color = Am.Accent) }
+@Composable
+private fun ActionButton(label: String, enabled: Boolean = true, accent: Boolean = false, onClick: () -> Unit) {
+    val fg = when { !enabled -> Am.OnDarkDim.copy(alpha = 0.5f); accent -> Am.Accent; else -> Am.OnDark }
+    Box(
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (accent) Am.Accent.copy(alpha = 0.12f) else Am.PanelInset)
+            .border(1.dp, if (accent) Am.Accent.copy(alpha = 0.35f) else Am.Line, RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled) { onClick() }.padding(horizontal = 12.dp, vertical = 9.dp)
+    ) { Text(label, color = fg, fontSize = 12.sp) }
+}
 
-            TextButton(onClick = {
-                scope.launch {
-                    val ctx = withContext(Dispatchers.Default) { service.projectContext(state).toString(2) }
-                    response = "Project context:\n$ctx"
-                }
-            }) { Text("Inspect project", color = Am.OnDark) }
+@Composable
+private fun QuickAction(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Am.PanelInset)
+            .border(1.dp, Am.Line, RoundedCornerShape(10.dp)).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 10.dp)
+    ) { Text(label, color = Am.OnDark, fontSize = 13.sp) }
+}
+
+private fun runTool(service: AiAgentService, state: EditorState, tx: EditorTransaction, name: String, argsJson: String, scope: kotlinx.coroutines.CoroutineScope, onDone: (String) -> Unit) {
+    scope.launch {
+        val res = withContext(Dispatchers.Default) {
+            runCatching { service.executeTool(state, tx, name, org.json.JSONObject(argsJson)) }
+                .getOrElse { app.absentmotion.aiagent.tools.ToolResult(ok = false, error = it.message ?: "error") }
         }
-
-        OutlinedTextField(
-            value = instruction,
-            onValueChange = { instruction = it },
-            label = { Text("Instruction") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(enabled = !busy, onClick = {
-                val token = AiCancellationToken()
-                cancel = token
-                busy = true
-                status = "Asking model..."
-                scope.launch {
-                    try {
-                        val text = withContext(Dispatchers.IO) { service.ask(state, instruction, config, token) }
-                        response = text
-                        status = "Response received"
-                    } catch (e: Exception) {
-                        status = "Error: ${e.message ?: e::class.java.simpleName}"
-                    } finally {
-                        busy = false
-                    }
-                }
-            }) { Text("Ask", color = Am.Accent) }
-
-            TextButton(enabled = !busy, onClick = {
-                val token = AiCancellationToken()
-                cancel = token
-                busy = true
-                status = "Planning..."
-                scope.launch {
-                    try {
-                        val result = withContext(Dispatchers.IO) { service.plan(state, instruction, config, token) }
-                        lastPlan = result
-                        val p = when (result) {
-                            is AiPlanResult.Ready -> result.plan
-                            is AiPlanResult.Invalid -> result.plan
-                            is AiPlanResult.Error -> null
-                        }
-                        planJson = p?.toJson()?.toString(2) ?: when (result) {
-                            is AiPlanResult.Error -> "Plan error: ${result.message}"
-                            else -> "(no plan)"
-                        }
-                        response = when (result) {
-                            is AiPlanResult.Ready -> result.rawText
-                            is AiPlanResult.Invalid -> result.rawText
-                            is AiPlanResult.Error -> result.rawText
-                        }
-                        status = when (result) {
-                            is AiPlanResult.Ready -> "Plan generated"
-                            is AiPlanResult.Invalid -> "Plan invalid: ${result.errors.joinToString("; ")}"
-                            is AiPlanResult.Error -> "Plan error: ${result.message}"
-                        }
-                    } catch (e: Exception) {
-                        status = "Error: ${e.message ?: e::class.java.simpleName}"
-                    } finally {
-                        busy = false
-                    }
-                }
-            }) { Text("Generate plan", color = Am.Accent) }
-
-            TextButton(enabled = !busy && lastPlan is AiPlanResult.Ready, onClick = {
-                val plan = (lastPlan as? AiPlanResult.Ready)?.plan ?: return@TextButton
-                busy = true
-                status = "Executing approved plan..."
-                scope.launch {
-                    try {
-                        val exec = withContext(Dispatchers.Default) { service.executePlan(state, tx, plan, approved = true) }
-                        toolResult = "Plan execution:\n" + exec.toJson().toString(2)
-                        status = if (exec.ok) "Plan executed" else "Plan execution stopped: ${exec.stoppedAt}"
-                    } catch (e: Exception) {
-                        status = "Error: ${e.message ?: e::class.java.simpleName}"
-                    } finally {
-                        busy = false
-                    }
-                }
-            }) { Text("Execute plan", color = Am.Accent) }
-
-            TextButton(enabled = busy, onClick = { cancel?.cancel(); status = "Cancelled" }) { Text("Cancel", color = Am.OnDark) }
-        }
-
-        Text("Manual tool execution (real editor mutation)", color = Am.OnDark)
-        OutlinedTextField(value = toolName, onValueChange = { toolName = it }, label = { Text("Tool name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(value = toolArgs, onValueChange = { toolArgs = it }, label = { Text("Tool args JSON") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                status = "Running tool..."
-                scope.launch {
-                    try {
-                        val args = withContext(Dispatchers.Default) { JSONObject(toolArgs) }
-                        val res = withContext(Dispatchers.Default) { service.executeTool(state, tx, toolName.trim(), args) }
-                        toolResult = res.toJson().toString(2)
-                        status = if (res.ok) "Tool executed: ${toolName.trim()}" else "Tool failed: ${toolName.trim()}"
-                    } catch (e: Exception) {
-                        status = "Error: ${e.message ?: e::class.java.simpleName}"
-                    } finally {
-                        busy = false
-                    }
-                }
-            }) { Text("Run tool", color = Am.Accent) }
-            TextButton(onClick = { scope.launch { toolResult = withContext(Dispatchers.Default) { service.readWriteRegistry(state, tx).names().joinToString("\n") } } }) { Text("List tools", color = Am.OnDark) }
-        }
-
-        if (planJson.isNotBlank()) {
-            Text("Plan", color = Am.OnDark)
-            Text(planJson, color = Am.OnDark)
-        }
-        if (toolResult.isNotBlank()) {
-            Text("Tool result", color = Am.OnDark)
-            Text(toolResult, color = Am.OnDark)
-        }
-        if (response.isNotBlank()) {
-            Text("Response / context", color = Am.OnDark)
-            Text(response, color = Am.OnDark)
-        }
-        Text("Status: $status", color = Am.OnDark)
-        TextButton(onClick = onClose) { Text("Close", color = Am.OnDark) }
+        onDone(res.toJson().toString(2))
     }
 }

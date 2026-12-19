@@ -10,6 +10,12 @@ import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.keyframes
+import app.absentmotion.model.canSplitAt
+import app.absentmotion.model.frameAt
+import app.absentmotion.model.pinnedPath
+import app.absentmotion.model.withPinnedClock
+import app.absentmotion.model.withSplit
+import app.absentmotion.model.trimmedTo
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -170,6 +176,168 @@ class DuplicateClipTool(private val state: EditorState) : EditorTool() {
     }
 }
 
+class SplitClipTool(private val state: EditorState) : EditorTool() {
+    override val name = "split_clip"
+    override val description = "Splits a clip/layer at a timeline position in milliseconds."
+    override val args = listOf(
+        ToolArg("layerId", "integer", "ID of the layer to split", required = true),
+        ToolArg("timeMs", "integer", "Timeline position in milliseconds where to split", required = true)
+    )
+    override fun run(input: JSONObject): ToolResult {
+        val id = input.optLong("layerId", -1L)
+        val timeMs = input.optInt("timeMs", -1)
+        if (timeMs < 0) return ToolResult(ok = false, error = "timeMs must be >= 0")
+        val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
+        val frame = state.scene.frameAt(timeMs)
+        if (!state.scene.canSplitAt(layer, frame)) return ToolResult(ok = false, error = "Cannot split layer $id at ${timeMs}ms")
+        val newId = app.absentmotion.model.Layer.newId()
+        val before = state.scene
+        val next = before.withSplit(before.pinnedPath(layer).withPinnedClock(), frame, newId) ?: return ToolResult(ok = false, error = "Split failed")
+        val finalScene = next
+        state.edit(key = "ai-split-clip-$id") { _ -> finalScene }
+        return ToolResult(true, JSONObject().apply {
+            put("layerId", id); put("timeMs", timeMs); put("frame", frame); put("newLayerId", newId)
+        })
+    }
+}
+
+
+private fun resolveAudioUri(state: EditorState, layer: app.absentmotion.model.Layer): String? {
+    val sound = layer.soundUri
+    if (!sound.isNullOrBlank()) return sound
+    val media = layer.mediaId?.let { mid -> state.scene.media.firstOrNull { it.id == mid }?.uri }
+    if (!media.isNullOrBlank()) return media
+    return state.scene.media.firstOrNull()?.uri
+}
+
+private fun decodePeaks(state: EditorState, uri: String): app.absentmotion.audio.AudioPeaks {
+    app.absentmotion.audio.Waveforms.peaks(uri)?.let { return it }
+    return runCatching {
+        app.absentmotion.audio.PcmDecoder(state.context, uri).use { dec -> app.absentmotion.audio.Waveforms.peaksOf(dec) }
+    }.getOrElse { app.absentmotion.audio.AudioPeaks(ByteArray(0)) }
+}
+
+private fun detectSilentRangesMs(
+    peaks: app.absentmotion.audio.AudioPeaks,
+    layer: app.absentmotion.model.Layer,
+    threshold: Float,
+    minSilenceMs: Int,
+    paddingMs: Int,
+): List<Pair<Int, Int>> {
+    if (peaks.data.isEmpty()) return emptyList()
+    val start = layer.startTime
+    val end = layer.endTime
+    val bin = app.absentmotion.audio.AudioPeaks.BIN_MS
+    val ranges = ArrayList<Pair<Int, Int>>()
+    var i = start
+    while (i < end) {
+        val p = peaks.peak((i - start).toDouble(), (i - start + bin).toDouble())
+        if (p <= threshold) {
+            val s = i
+            var j = i
+            while (j < end) {
+                val p2 = peaks.peak((j - start).toDouble(), (j - start + bin).toDouble())
+                if (p2 <= threshold) j += bin else break
+            }
+            val a = (s + paddingMs).coerceAtLeast(start)
+            val b = (j - paddingMs).coerceAtMost(end)
+            if (b - a >= minSilenceMs) ranges += a to b
+            i = j
+        } else i += bin
+    }
+    if (ranges.isEmpty()) return ranges
+    val merged = ArrayList<Pair<Int, Int>>()
+    var cur = ranges[0]
+    for (k in 1 until ranges.size) {
+        val n = ranges[k]
+        if (n.first <= cur.second + 50) cur = cur.first to kotlin.math.max(cur.second, n.second) else { merged += cur; cur = n }
+    }
+    merged += cur
+    return merged
+}
+
+class DetectSilenceTool(private val state: EditorState) : EditorTool() {
+    override val name = "detect_silence"
+    override val description = "Detects silent ranges in a clip's audio using waveform peaks. Returns timeline ranges in milliseconds."
+    override val args = listOf(
+        ToolArg("layerId", "integer", "ID of the layer to analyze", required = true),
+        ToolArg("threshold", "number", "Silence threshold 0..1 (default 0.03)", required = false),
+        ToolArg("minSilenceMs", "integer", "Minimum silence duration in ms (default 400)", required = false),
+        ToolArg("paddingMs", "integer", "Padding to keep around speech in ms (default 80)", required = false)
+    )
+    override fun run(input: JSONObject): ToolResult {
+        val id = input.optLong("layerId", -1L)
+        val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
+        val uri = resolveAudioUri(state, layer) ?: return ToolResult(ok = false, error = "No audio/media source found for layer $id")
+        val threshold = input.optDouble("threshold", 0.03).toFloat().coerceIn(0f, 1f)
+        val minSilenceMs = input.optInt("minSilenceMs", 400).coerceAtLeast(50)
+        val paddingMs = input.optInt("paddingMs", 80).coerceAtLeast(0)
+        val peaks = decodePeaks(state, uri)
+        val ranges = detectSilentRangesMs(peaks, layer, threshold, minSilenceMs, paddingMs)
+        val arr = org.json.JSONArray()
+        ranges.forEach { (a, b) -> arr.put(JSONObject().put("startMs", a).put("endMs", b).put("durationMs", b - a)) }
+        return ToolResult(true, JSONObject().apply {
+            put("layerId", id); put("uri", uri); put("count", ranges.size); put("ranges", arr)
+        })
+    }
+}
+
+class RemoveSilenceTool(private val state: EditorState) : EditorTool() {
+    override val name = "remove_silence"
+    override val description = "Removes detected silent ranges from a clip by splitting and deleting silent segments. Real timeline mutation."
+    override val args = listOf(
+        ToolArg("layerId", "integer", "ID of the layer to edit", required = true),
+        ToolArg("threshold", "number", "Silence threshold 0..1 (default 0.03)", required = false),
+        ToolArg("minSilenceMs", "integer", "Minimum silence duration in ms (default 400)", required = false),
+        ToolArg("paddingMs", "integer", "Padding to keep around speech in ms (default 80)", required = false)
+    )
+    override fun run(input: JSONObject): ToolResult {
+        val id = input.optLong("layerId", -1L)
+        val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
+        val uri = resolveAudioUri(state, layer) ?: return ToolResult(ok = false, error = "No audio/media source found for layer $id")
+        val threshold = input.optDouble("threshold", 0.03).toFloat().coerceIn(0f, 1f)
+        val minSilenceMs = input.optInt("minSilenceMs", 400).coerceAtLeast(50)
+        val paddingMs = input.optInt("paddingMs", 80).coerceAtLeast(0)
+        val peaks = decodePeaks(state, uri)
+        val ranges = detectSilentRangesMs(peaks, layer, threshold, minSilenceMs, paddingMs).sortedByDescending { it.first }
+        if (ranges.isEmpty()) return ToolResult(true, JSONObject().put("layerId", id).put("removed", 0).put("message", "No silence ranges detected"))
+        var removed = 0
+        var scene = state.scene
+        for ((a, b) in ranges) {
+            val target = scene.layers.firstOrNull { it.id == id && a >= it.startTime - 5 && b <= it.endTime + 5 }
+                ?: scene.layers.firstOrNull { it.id == id } ?: continue
+            val aa = kotlin.math.max(a, target.startTime)
+            val bb = kotlin.math.min(b, target.endTime)
+            if (bb - aa < minSilenceMs) continue
+            if (bb < target.endTime - 5) {
+                val f = scene.frameAt(bb)
+                val t = scene.layers.firstOrNull { it.id == target.id } ?: continue
+                if (scene.canSplitAt(t, f)) scene = scene.withSplit(scene.pinnedPath(t).withPinnedClock(), f, app.absentmotion.model.Layer.newId()) ?: scene
+            }
+            val t2 = scene.layers.firstOrNull { it.id == target.id } ?: continue
+            if (aa > t2.startTime + 5) {
+                val f = scene.frameAt(aa)
+                if (scene.canSplitAt(t2, f)) {
+                    val newId = app.absentmotion.model.Layer.newId()
+                    scene = scene.withSplit(scene.pinnedPath(t2).withPinnedClock(), f, newId) ?: scene
+                    val mid = scene.layers.firstOrNull { it.id == newId }
+                    if (mid != null && mid.startTime >= aa - 10 && mid.endTime <= bb + 10) {
+                        scene = scene.copy(node = scene.node.removeChild(mid.id))
+                        removed++
+                        continue
+                    }
+                }
+            }
+            val t3 = scene.layers.firstOrNull { it.id == target.id } ?: continue
+            if (aa <= t3.startTime + 5 && bb >= t3.endTime - 5) { scene = scene.copy(node = scene.node.removeChild(t3.id)); removed++; continue }
+            if (aa <= t3.startTime + 5) { scene = scene.update(t3.id) { it.trimmedTo(bb, it.endTime) }; removed++; continue }
+            if (bb >= t3.endTime - 5) { scene = scene.update(t3.id) { it.trimmedTo(it.startTime, aa) }; removed++; continue }
+        }
+        val finalScene = scene
+        state.edit(key = "ai-remove-silence-$id") { _ -> finalScene }
+        return ToolResult(true, JSONObject().apply { put("layerId", id); put("removed", removed); put("rangesDetected", ranges.size) })
+    }
+}
 class DeleteClipTool(private val state: EditorState) : EditorTool() {
     override val name = "delete_clip"
     override val description = "Deletes a clip/layer by ID."
@@ -539,9 +707,12 @@ fun buildReadWriteToolRegistry(state: EditorState, tx: EditorTransaction): Edito
             // Clip control
             SelectClipTool(state),
             TrimClipTool(state),
+            SplitClipTool(state),
             MoveClipTool(state),
             DuplicateClipTool(state),
             DeleteClipTool(state),
+            DetectSilenceTool(state),
+            RemoveSilenceTool(state),
             // Layer control
             SetLayerVisibilityTool(state),
             SetLayerLockTool(state),

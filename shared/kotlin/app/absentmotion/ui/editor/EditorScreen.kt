@@ -16,6 +16,8 @@ import app.absentmotion.ai.smoothSource
 import app.absentmotion.ai.withSlowmo
 import app.absentmotion.editor.addSplitParts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
@@ -119,11 +121,24 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             if (state.cameraOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { EditorCamera(state, scope) }
             if (state.captionsOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { CaptionsSheet(state) { state.captionsOpen = false } }
             if (state.recordOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { RecordSheet(state, { state.recordOpen = false }) }
-            if (state.aiOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { PhoneScreen(onDismiss = { state.aiOpen = false }, title = "AI Copilot") { app.absentmotion.ui.editor.ai.AiPanel(state) { state.aiOpen = false } } }
+            if (state.aiOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.20f)).pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { state.aiOpen = false } })
+                    Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 88.dp)) {
+                        app.absentmotion.ui.editor.ai.AiPanel(state) { state.aiOpen = false }
+                    }
+                }
+            }
             if (!state.aiOpen && !state.lookOnly) {
-                androidx.compose.material3.TextButton(
-                    onClick = { state.aiOpen = true },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 14.dp, bottom = 96.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(Am.Panel)
+                        .border(1.dp, Am.Line, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .clickable { state.aiOpen = true }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text("AI", color = Am.Accent)
                 }

@@ -8,6 +8,8 @@ import app.absentmotion.aiagent.core.AiCancellationToken
 import app.absentmotion.aiagent.core.AiChatMessage
 import app.absentmotion.aiagent.core.AiChatRequest
 import app.absentmotion.aiagent.core.AiConfigStore
+import app.absentmotion.aiagent.core.AiModelDiscovery
+import app.absentmotion.aiagent.core.AiModelInfo
 import app.absentmotion.aiagent.core.AiProviderConfig
 import app.absentmotion.aiagent.core.OpenAiCompatibleProvider
 import app.absentmotion.aiagent.planner.AiEditPlan
@@ -23,9 +25,12 @@ class AiAgentService(
     private val configStore: AiConfigStore,
     private val provider: OpenAiCompatibleProvider = OpenAiCompatibleProvider(),
     private val contextBuilder: ProjectContextBuilder = ProjectContextBuilder(),
+    private val modelDiscovery: AiModelDiscovery = AiModelDiscovery(),
 ) {
     fun loadConfig(): AiProviderConfig = configStore.load()
     fun saveConfig(config: AiProviderConfig) = configStore.save(config)
+
+    fun discoverModels(config: AiProviderConfig = loadConfig()): List<AiModelInfo> = modelDiscovery.listModels(config)
 
     fun toolRegistry(state: EditorState): EditorToolRegistry = buildReadOnlyToolRegistry(state, contextBuilder)
 
