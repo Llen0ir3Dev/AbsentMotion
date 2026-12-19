@@ -61,12 +61,12 @@ class AiPlanner(
             appendLine("Current project context (JSON):")
             appendLine(projectContext.toString())
             appendLine()
-            appendLine("Available read-only editor tools (for context/planning only; do not claim they were executed):")
+            appendLine("Available editor tools (use these exact tool names in operations). Some tools mutate the project when executed by the app after user approval):")
             appendLine(toolList.toString())
             appendLine()
             appendLine("Return only a JSON object with this shape:")
             appendLine("""{"objective":"...","summary":"...","projectContext":{...},"operations":[{"tool":"tool_name","args":{},"reason":"...","requiresConfirmation":false,"destructive":false}],"assumptions":["..."],"risks":["..."]}""")
-            appendLine("Rules: operations must reference known tool names; no code; no destructive operations without requiresConfirmation=true; if the request cannot be completed with available tools, return an empty operations list and explain in assumptions/risks.")
+            appendLine("Rules: operations must reference known tool names; no code; no destructive operations without requiresConfirmation=true; if the request cannot be completed with available tools, return an empty operations list and explain in assumptions/risks. For editing requests, prefer executable mutation tools when available.")
         }
     }
 

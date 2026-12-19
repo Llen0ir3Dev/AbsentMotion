@@ -120,6 +120,14 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             if (state.captionsOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { CaptionsSheet(state) { state.captionsOpen = false } }
             if (state.recordOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { RecordSheet(state, { state.recordOpen = false }) }
             if (state.aiOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { PhoneScreen(onDismiss = { state.aiOpen = false }, title = "AI Copilot") { app.absentmotion.ui.editor.ai.AiPanel(state) { state.aiOpen = false } } }
+            if (!state.aiOpen && !state.lookOnly) {
+                androidx.compose.material3.TextButton(
+                    onClick = { state.aiOpen = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)
+                ) {
+                    Text("AI", color = Am.Accent)
+                }
+            }
             if (deskLayout) SourcePickBar(state, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
         }
     }

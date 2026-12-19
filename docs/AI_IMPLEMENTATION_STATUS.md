@@ -99,3 +99,21 @@ Implemented an initial Android-focused AI foundation integrated into the existin
 
 ## Notes
 - Commits pushed to fork `Llen0ir3Dev/AbsentMotion`, branch `development`. Never pushed to upstream `Comett1225/AbsentMotion`. No force-push, no history rewrite.
+
+## Task 003 progress (started 2026-04-11, this session)
+- Phase A completed: execution environment verified as Alpine Linux PRoot-Distro on Termux (Android). Evidence recorded in `docs/EXECUTION_ENVIRONMENT.md`.
+- APK delivery completed: `/tmp/opencode/apk-download/app-foss-debug.apk` (104,646,662 bytes, SHA-256 `23e6305a0933b803c7e4020a7937f47f0247211bd95015eb5bf28c86fd9d35dd`) copied to `/sdcard/Download/AbsentMotion-AI-foss-debug.apk` and checksum-verified identical.
+- Phase B completed: repository/AI foundation audited. Existing foundation was read-only (inspect + plan only); no real editor mutation tools.
+- Phase C completed (source-based inventory): created `docs/ABSENTMOTION_FEATURE_INVENTORY.md`, `docs/ABSENTMOTION_FEATURE_MAPPING.md`, `docs/AI_EDITOR_CONTROL_COVERAGE.md`.
+- Phase D/E (first functional slice, code added, CI pending): added Editor Control API (`shared/kotlin/app/absentmotion/aiagent/control/`) with real mutation tools wired to `EditorState.edit/update` (undo/redo via editor history):
+  - project settings inspect/modify
+  - select/trim/move/duplicate/delete clip
+  - set layer visibility/lock/transform/opacity
+  - add keyframe / inspect keyframes
+  - inspect effect catalog (params/ranges) / apply effect / modify effect param
+  - undo/redo + AI snapshot/rollback
+- Added `PlanExecutor` to execute approved `AiEditPlan` operations by mapping to real tool names; unknown/failing steps stop and rollback to plan snapshot.
+- `AiAgentService` now exposes read-write registry + tool execution + plan execution.
+- `AiPanel` now supports manual tool execution and "Execute plan" (user-approved) in addition to inspect/ask/plan.
+- Not yet implemented/verified in this slice: SAF folder browser/import UI flow, autonomous loop, preview frame capture to model, camera/3D/audio/export control APIs, full effect-node schema parity validation, integration tests for mutations.
+- Build/tests for this Task 003 code: **pending GitHub Actions** (local Gradle/JVM unavailable in this PRoot environment due to PaX).

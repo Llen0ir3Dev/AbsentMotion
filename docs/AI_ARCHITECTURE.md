@@ -48,3 +48,12 @@ Initial Android-focused foundation implemented (source-level). No timeline-mutat
 - Plan generation depends on configured external provider/model.
 - No automated execution of plan operations yet (by design).
 - Build/tests not executed in this container because JVM fails to start (PaX/grsecurity).
+
+## Task 003 extension (Milestone 2 slice)
+- Added `aiagent/control/`:
+  - `EditorControlApi.kt`: snapshot/rollback helper (`EditorTransaction`) over `EditorState` project XML.
+  - `EditorTools.kt`: read+write `EditorTool` implementations for project settings, clip/layer transforms, keyframe inspection/add, effect catalog inspection/apply/param modify, undo/redo.
+  - `PlanExecutor.kt`: executes approved `AiEditPlan` operations by tool name; rolls back to snapshot on failure.
+- `AiAgentService` exposes read+write registry, tool execution, and plan execution.
+- `AiPanel` exposes manual tool execution and approved plan execution.
+- Safety model: typed schemas + arg validation + no arbitrary code execution; mutations go through `EditorState.edit/update`; plan execution requires approval and rolls back on failure.
