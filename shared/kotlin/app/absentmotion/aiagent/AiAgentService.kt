@@ -78,7 +78,7 @@ class AiAgentService(
         val tools = readWriteRegistry(state, EditorTransaction(state))
         val context = contextBuilder.getTimeline(state.scene).apply {
             put("selectedClip", contextBuilder.inspectSelectedClip(state))
-            put("availableEffects", contextBuilder.listAvailableEffects(state, 50))
+            put("availableEffects", contextBuilder.listAvailableEffects(state))
         }
         return planner.plan(instruction, normalized, context, tools, cancel)
     }

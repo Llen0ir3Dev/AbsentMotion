@@ -58,9 +58,9 @@ class ModifyProjectSettingsTool(private val state: EditorState) : EditorTool() {
         val width = input.optInt("width", s.width)
         val height = input.optInt("height", s.height)
         val fps = input.optInt("fps", s.fps)
-        val bgColorStr = input.optString("bgColor", null)
+        val bgColorStr = input.optString("bgColor", "").takeIf { it.isNotBlank() }
         var bgColor = s.bgColor
-        if (bgColorStr.isNotEmpty()) {
+        if (bgColorStr != null) {
             bgColor = parseColor(bgColorStr)
         }
         state.edit(key = "ai-project-settings") { scene ->
@@ -293,7 +293,7 @@ class SetLayerOpacityTool(private val state: EditorState) : EditorTool() {
         if (opacity < 0.0 || opacity > 1.0) return ToolResult(ok = false, error = "opacity must be between 0 and 1")
         val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
         state.edit(key = "ai-layer-opacity-$id") { scene ->
-            scene.update(id) { it.withProp("opacity", "float", opacity.toString()) }
+            scene.update(id) { it.withTransform("opacity", opacity.toFloat()) }
         }
         return ToolResult(true, JSONObject().apply {
             put("layerId", id)
@@ -320,7 +320,7 @@ class AddKeyframeTool(private val state: EditorState) : EditorTool() {
         val prop = input.optString("property", "")
         val value = input.optString("value", "")
         val timeMs = if (input.has("timeMs")) input.optInt("timeMs") else state.timeMs
-        val easing = input.optString("easing", null)
+        val easing = input.optString("easing", "").takeIf { it.isNotBlank() }
         val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
         val ref = when (prop) {
             "location" -> PropRef.Location
@@ -331,10 +331,10 @@ class AddKeyframeTool(private val state: EditorState) : EditorTool() {
             "tilt" -> PropRef.Tilt
             else -> return ToolResult(ok = false, error = "Unknown property: $prop")
         }
-        val kf = if (easing.isNotEmpty()) Keyframe(timeMs.toFloat(), value, e = easing) else Keyframe(timeMs.toFloat(), value)
         state.edit(key = "ai-add-keyframe-$id-$prop") { scene ->
-            scene.update(id, timeMs) { layer ->
-                layer.withValue(ref, value)
+            scene.update(id, timeMs) { l ->
+                val updated = l.withValue(ref, value)
+                if (easing != null) updated.withEasing(ref, app.absentmotion.model.Easing.parse(easing)) else updated
             }
         }
         return ToolResult(true, JSONObject().apply {
@@ -511,7 +511,7 @@ class AIRollbackTool(private val state: EditorState, private val tx: EditorTrans
     override val description = "Rolls back to the most recent AI snapshot (undoes all AI edits since the snapshot)."
     override val args = listOf(ToolArg("label", "string", "Snapshot label to roll back to (optional, defaults to most recent)", required = false))
     override fun run(input: JSONObject): ToolResult {
-        val label = input.optString("label", null)
+        val label = input.optString("label", "").takeIf { it.isNotBlank() }
         val ok = if (label != null) tx.rollbackTo(label) else tx.undoLast()
         return ToolResult(ok, JSONObject().put("rolledBack", ok))
     }

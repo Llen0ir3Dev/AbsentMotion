@@ -182,12 +182,8 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                 }
             }) { Text("Generate plan", color = Am.Accent) }
 
-            TextButton(enabled = !busy && (lastPlan is AiPlanResult.Ready || lastPlan is AiPlanResult.Invalid), onClick = {
-                val plan = when (val r = lastPlan) {
-                    is AiPlanResult.Ready -> r.plan
-                    is AiPlanResult.Invalid -> r.plan
-                    else -> return@TextButton
-                }
+            TextButton(enabled = !busy && lastPlan is AiPlanResult.Ready, onClick = {
+                val plan = (lastPlan as? AiPlanResult.Ready)?.plan ?: return@TextButton
                 busy = true
                 status = "Executing approved plan..."
                 scope.launch {
