@@ -41,19 +41,25 @@ Implemented an initial Android-focused AI foundation integrated into the existin
 ### Inspected baseline
 - Repo: `Comett1225/AbsentMotion` clone at `/root/absm/repo` (`main`).
 - Existing untracked audit doc created earlier: `docs/AI_REPOSITORY_AUDIT.md`.
+- Local JVM/Gradle cannot start (`Failed to mark memory page as executable - grsecurity/PaX`), so all verification was performed via GitHub Actions.
 
-### Build/test execution status (environment blocker)
-- **Not run (could not run):** Gradle/Java commands fail immediately in this container.
-- Evidence:
-  - `java -version` => `Error occurred during initialization of VM / Failed to mark memory page as executable - check if grsecurity/PaX is enabled`
-  - `/opt/jdk/bin/java -version` => same error
-  - `./gradlew --version` => same error
-- Because of this, I could **not** verify compilation or execute JUnit/Gradle tasks in this environment.
-- No existing app regressions were introduced intentionally; changes are additive and isolated to new `aiagent` package + minimal UI hooks.
+### Build/test execution status (CI — GitHub Actions)
+- **Run:** `https://github.com/Llen0ir3Dev/AbsentMotion/actions/runs/50273729803`
+- **Commit:** `b072df470afa954f7eed10a9ebfe251fe6655f57` on branch `development`
+- **Workflow:** `.github/workflows/android-ai-validation.yml`
+- **JDK:** 21 (openjdk-21-jdk-headless)
+- **Android SDK:** platform `android-37.0`, build-tools `37.0.0`, CMake `3.31.6`, NDK `30.0.16248370`
+- **Tests:** `:app:testFossDebugUnitTest` → **PASSED**
+- **Build:** `:app:assembleFossDebug` → **PASSED** (debug APK assembled)
+- **APK artefact:** `foss-debug-apk` — 98 691 672 octets (downloadable from the workflow run)
+- **Test reports artefact:** `android-ai-unit-test-reports` — 1 150 937 octets
+- **Fix applied:** `OpenAiCompatibleProvider.kt` — added `null` branch to non-exhaustive `when` in `parseCompletion()` (Kotlin compile error fixed via CI).
+- No original rendering engine changes. No API keys hardcoded.
 
 ## Files created/modified
 
 ### Created
+- `.github/workflows/android-ai-validation.yml` (CI workflow: dev-branch push, PR, workflow_dispatch; JDK 21; Android SDK 37 / NDK 30; Gradle cache; chmod gradlew; build Skia; unit tests; foss debug APK; artifact uploads)
 - `shared/kotlin/app/absentmotion/aiagent/core/AiConfig.kt`
 - `shared/kotlin/app/absentmotion/aiagent/core/AiModels.kt`
 - `shared/kotlin/app/absentmotion/aiagent/core/AiProvider.kt`
@@ -77,14 +83,19 @@ Implemented an initial Android-focused AI foundation integrated into the existin
 - `shared/kotlin/app/absentmotion/ui/editor/EditorTopBar.kt` (added AI entry point)
 - `shared/kotlin/app/absentmotion/ui/editor/EditorScreen.kt` (renders AI panel overlay)
 
-## Not done yet (next)
+## Issues fixed
+- CI workflow submodule init from upstream fork (FFamp submodule URL was fork-relative and unresolvable) — fixed by initializing submodules from upstream URLs.
+- `OpenAiCompatibleProvider.kt` Kotlin compile error: non-exhaustive `when` over `Any?` subject in `parseCompletion()` — added `null` branch.
+- Removed unused imports (`java.io.BufferedReader`, `java.io.IOException` in provider; unused imports in `ProjectContextBuilder`, `AiPlanner`, test).
+- Removed source comments that would fail `tools/check.sh` comment check.
+- Test: replaced anonymous subclass of final `OpenAiCompatibleProvider` with a normal instance.
+
+## Remaining issues
 - Execute validated plan operations (mutating tools) with undo/preview/confirmation.
 - Richer chat history/session state and streaming UI.
 - Agent loop (autonomous mode), media/audio deep analysis, and self-evaluation.
 - Desk-top-bar AI entry point parity.
-- Run actual Android build/tests on an environment with working JDK/Android SDK (or CI).
+- APK not yet transferred to a physical device (artifact available on GitHub Actions run #50273729803).
 
 ## Notes
-- No commits made.
-- No original rendering engine changes.
-- No API keys hardcoded.
+- Commits pushed to fork `Llen0ir3Dev/AbsentMotion`, branch `development`. Never pushed to upstream `Comett1225/AbsentMotion`. No force-push, no history rewrite.
