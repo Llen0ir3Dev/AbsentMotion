@@ -5,13 +5,11 @@ import app.absentmotion.aiagent.tools.EditorToolRegistry
 import app.absentmotion.aiagent.tools.ToolArg
 import app.absentmotion.aiagent.tools.ToolResult
 import app.absentmotion.editor.EditorState
-import app.absentmotion.model.EffectDefinition
-import app.absentmotion.model.EffectParam
-import app.absentmotion.model.Keyframe
 import app.absentmotion.model.Layer
 import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
+import app.absentmotion.model.keyframes
 import org.json.JSONArray
 import org.json.JSONObject
 

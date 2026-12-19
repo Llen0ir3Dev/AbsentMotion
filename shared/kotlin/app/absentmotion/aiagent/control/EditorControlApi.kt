@@ -4,7 +4,7 @@ import app.absentmotion.aiagent.tools.EditorTool
 import app.absentmotion.aiagent.tools.ToolArg
 import app.absentmotion.aiagent.tools.ToolResult
 import app.absentmotion.editor.EditorState
-import app.absentmotion.model.EffectParam
+import app.absentmotion.effects.EffectParam
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import org.json.JSONArray
@@ -155,7 +155,7 @@ fun layerToJson(layer: Layer, fps: Int): JSONObject {
         put("rotation", layer.rotation)
         put("mediaFill", if (layer.mediaFill != null) JSONObject().apply {
             put("uri", layer.mediaFill!!.uri)
-            put("isImage", layer.mediaFill!!.isImage)
+            put("video", layer.mediaFill!!.video)
             put("speed", layer.mediaFill!!.speed)
         } else JSONObject())
     }
