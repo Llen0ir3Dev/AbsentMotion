@@ -3,13 +3,12 @@ package app.absentmotion.ui.editor.ai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -17,8 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextSelectionColors
+import androidx.compose.material3.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,8 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.WindowInsets
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.aiagent.AiAgentService
@@ -42,6 +45,7 @@ import app.absentmotion.aiagent.core.AiProviderConfig
 import app.absentmotion.aiagent.core.AiProviderType
 import app.absentmotion.aiagent.planner.AiPlanResult
 import app.absentmotion.editor.EditorState
+import app.absentmotion.ui.editor.isTablet
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,13 +74,18 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
         status = if (config.isConfigured()) "Prêt (${config.provider.label} • ${config.model})" else "Configure le provider, la clé API et le modèle."
     }
 
-    val shape = RoundedCornerShape(18.dp)
+    val configuration = LocalConfiguration.current
+    val panelMaxWidth = if (isTablet(configuration.smallestScreenWidthDp)) 520.dp else 420.dp
+    val shape = RoundedCornerShape(16.dp)
+
+    // Solid, opaque surface. The scrim behind this panel (added in EditorScreen) provides separation.
     Box(
         modifier = Modifier
-            .widthIn(min = 320.dp, max = 440.dp)
-            .heightIn(max = 620.dp)
+            .widthIn(min = 300.dp, max = panelMaxWidth)
+            .heightIn(max = 640.dp)
+            .windowInsetsPadding(WindowInsets.ime)
             .clip(shape)
-            .background(Color(0xF2191C22))
+            .background(Am.Panel)
             .border(1.dp, Am.Line, shape)
             .padding(14.dp)
     ) {
@@ -97,16 +106,23 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
 
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 when (tab) {
                     AiTab.COMMAND -> {
                         Text("Dis à l’IA ce que tu veux faire.", color = Am.OnDark, fontSize = 13.sp)
-                        OutlinedTextField(
+                        AiTextField(
                             value = instruction,
                             onValueChange = { instruction = it },
-                            label = { Text("Ex: Coupe les silences et rends la vidéo plus dynamique") },
+                            label = { Text("Ex: Coupe les silences et rends la vidéo plus dynamique", color = Am.Faint) },
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 3,
+                            maxLines = 6,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ActionButton("Planifier + exécuter", enabled = !busy && instruction.isNotBlank(), accent = true) {
@@ -212,9 +228,9 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                                 }
                             }
                         }
-                        OutlinedTextField(value = config.endpoint, onValueChange = { config = config.copy(endpoint = it) }, label = { Text("Endpoint API") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = config.model, onValueChange = { config = config.copy(model = it) }, label = { Text("Modèle") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = config.apiKey, onValueChange = { config = config.copy(apiKey = it) }, label = { Text("Clé API (stockée chiffrée)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        AiTextField(value = config.endpoint, onValueChange = { config = config.copy(endpoint = it) }, label = { Text("Endpoint API") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        AiTextField(value = config.model, onValueChange = { config = config.copy(model = it) }, label = { Text("Modèle") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        AiTextField(value = config.apiKey, onValueChange = { config = config.copy(apiKey = it) }, label = { Text("Clé API (stockée chiffrée)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ActionButton("Sauver", enabled = !busy, accent = true) {
                                 scope.launch {
@@ -257,6 +273,52 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun AiTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation? = null,
+    enabled: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = 1,
+) {
+    val colors = OutlinedTextFieldDefaults.outlinedTextFieldColors(
+        unfocusedContainerColor = Am.Field,
+        focusedContainerColor = Am.FieldHi,
+        disabledContainerColor = Am.Field.copy(alpha = 0.4f),
+        unfocusedLabelColor = Am.OnDarkDim,
+        focusedLabelColor = Am.Accent,
+        unfocusedTextColor = Am.OnDark,
+        focusedTextColor = Am.OnDark,
+        disabledTextColor = Am.Inactive,
+        unfocusedPlaceholderColor = Am.Faint,
+        disabledLabelColor = Am.Inactive,
+        unfocusedBorderColor = Am.Line,
+        focusedBorderColor = Am.Accent,
+        disabledBorderColor = Am.Line.copy(alpha = 0.5f),
+    )
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        enabled = enabled,
+        minLines = minLines,
+        maxLines = maxLines,
+        textStyle = TextStyle(color = Am.OnDark),
+        colors = colors,
+        selectionColors = TextSelectionColors(
+            selectionHandleColor = Am.Accent,
+            selectionBackgroundColor = Am.Accent.copy(alpha = 0.25f),
+        ),
+    )
 }
 
 @Composable

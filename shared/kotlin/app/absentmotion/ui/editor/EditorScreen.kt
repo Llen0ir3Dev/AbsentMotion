@@ -135,8 +135,8 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             if (!state.aiOpen && !state.lookOnly) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = 96.dp)
+                        .align(Alignment.BottomStart)
+                        .padding(start = 14.dp, bottom = 100.dp)
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                         .background(Am.Panel)
                         .border(1.dp, Am.Line, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
