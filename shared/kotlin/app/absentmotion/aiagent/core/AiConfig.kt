@@ -5,6 +5,7 @@ import org.json.JSONObject
 enum class AiProviderType(val label: String, val defaultEndpoint: String) {
     OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1/chat/completions"),
     NVIDIA("NVIDIA", "https://integrate.api.nvidia.com/v1/chat/completions"),
+    XAI("xAI (Grok)", "https://api.x.ai/v1/chat/completions"),
     OPENAI_COMPATIBLE("OpenAI-compatible", "https://api.openai.com/v1/chat/completions");
 
     companion object {

@@ -123,7 +123,10 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             if (state.recordOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer { RecordSheet(state, { state.recordOpen = false }) }
             if (state.aiOpen) app.absentmotion.ui.editor.panels.NativeOverlayLayer {
                 Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.20f)).pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { state.aiOpen = false } })
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.20f)).clickable(
+                        interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { state.aiOpen = false })
                     Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 88.dp)) {
                         app.absentmotion.ui.editor.ai.AiPanel(state) { state.aiOpen = false }
                     }

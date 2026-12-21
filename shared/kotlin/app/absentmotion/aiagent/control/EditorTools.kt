@@ -11,11 +11,11 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.keyframes
 import app.absentmotion.model.canSplitAt
-import app.absentmotion.model.frameAt
 import app.absentmotion.model.pinnedPath
 import app.absentmotion.model.withPinnedClock
 import app.absentmotion.model.withSplit
 import app.absentmotion.model.trimmedTo
+import app.absentmotion.audio.soundUri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -205,16 +205,13 @@ class SplitClipTool(private val state: EditorState) : EditorTool() {
 private fun resolveAudioUri(state: EditorState, layer: app.absentmotion.model.Layer): String? {
     val sound = layer.soundUri
     if (!sound.isNullOrBlank()) return sound
-    val media = layer.mediaId?.let { mid -> state.scene.media.firstOrNull { it.id == mid }?.uri }
-    if (!media.isNullOrBlank()) return media
+    val src = layer.node["src"]
+    if (!src.isNullOrBlank()) return src
     return state.scene.media.firstOrNull()?.uri
 }
 
-private fun decodePeaks(state: EditorState, uri: String): app.absentmotion.audio.AudioPeaks {
-    app.absentmotion.audio.Waveforms.peaks(uri)?.let { return it }
-    return runCatching {
-        app.absentmotion.audio.PcmDecoder(state.context, uri).use { dec -> app.absentmotion.audio.Waveforms.peaksOf(dec) }
-    }.getOrElse { app.absentmotion.audio.AudioPeaks(ByteArray(0)) }
+private fun decodePeaksCached(uri: String): app.absentmotion.audio.AudioPeaks? {
+    return app.absentmotion.audio.Waveforms.peaks(uri)
 }
 
 private fun detectSilentRangesMs(
@@ -272,7 +269,7 @@ class DetectSilenceTool(private val state: EditorState) : EditorTool() {
         val threshold = input.optDouble("threshold", 0.03).toFloat().coerceIn(0f, 1f)
         val minSilenceMs = input.optInt("minSilenceMs", 400).coerceAtLeast(50)
         val paddingMs = input.optInt("paddingMs", 80).coerceAtLeast(0)
-        val peaks = decodePeaks(state, uri)
+        val peaks = decodePeaksCached(uri) ?: return ToolResult(ok = false, error = "Waveform not ready for this media yet. Open/play the clip once, then retry.")
         val ranges = detectSilentRangesMs(peaks, layer, threshold, minSilenceMs, paddingMs)
         val arr = org.json.JSONArray()
         ranges.forEach { (a, b) -> arr.put(JSONObject().put("startMs", a).put("endMs", b).put("durationMs", b - a)) }
@@ -298,7 +295,7 @@ class RemoveSilenceTool(private val state: EditorState) : EditorTool() {
         val threshold = input.optDouble("threshold", 0.03).toFloat().coerceIn(0f, 1f)
         val minSilenceMs = input.optInt("minSilenceMs", 400).coerceAtLeast(50)
         val paddingMs = input.optInt("paddingMs", 80).coerceAtLeast(0)
-        val peaks = decodePeaks(state, uri)
+        val peaks = decodePeaksCached(uri) ?: return ToolResult(ok = false, error = "Waveform not ready for this media yet. Open/play the clip once, then retry.")
         val ranges = detectSilentRangesMs(peaks, layer, threshold, minSilenceMs, paddingMs).sortedByDescending { it.first }
         if (ranges.isEmpty()) return ToolResult(true, JSONObject().put("layerId", id).put("removed", 0).put("message", "No silence ranges detected"))
         var removed = 0
@@ -322,14 +319,14 @@ class RemoveSilenceTool(private val state: EditorState) : EditorTool() {
                     scene = scene.withSplit(scene.pinnedPath(t2).withPinnedClock(), f, newId) ?: scene
                     val mid = scene.layers.firstOrNull { it.id == newId }
                     if (mid != null && mid.startTime >= aa - 10 && mid.endTime <= bb + 10) {
-                        scene = scene.copy(node = scene.node.removeChild(mid.id))
+                        scene = scene.remove(mid.id)
                         removed++
                         continue
                     }
                 }
             }
             val t3 = scene.layers.firstOrNull { it.id == target.id } ?: continue
-            if (aa <= t3.startTime + 5 && bb >= t3.endTime - 5) { scene = scene.copy(node = scene.node.removeChild(t3.id)); removed++; continue }
+            if (aa <= t3.startTime + 5 && bb >= t3.endTime - 5) { scene = scene.remove(t3.id); removed++; continue }
             if (aa <= t3.startTime + 5) { scene = scene.update(t3.id) { it.trimmedTo(bb, it.endTime) }; removed++; continue }
             if (bb >= t3.endTime - 5) { scene = scene.update(t3.id) { it.trimmedTo(it.startTime, aa) }; removed++; continue }
         }
