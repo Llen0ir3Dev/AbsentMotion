@@ -3,7 +3,6 @@ package app.absentmotion.ui.editor.ai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,8 +18,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextSelectionColors
-import androidx.compose.material3.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.WindowInsets
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.aiagent.AiAgentService
@@ -53,8 +51,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class AiTab { COMMAND, QUICK, STYLE, SETTINGS }
-
-private data class AiError(val title: String, val detail: String?, val code: Int?)
 
 @Composable
 fun AiPanel(state: EditorState, onClose: () -> Unit) {
@@ -82,12 +78,11 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
     val panelMaxWidth = if (isTablet(configuration.smallestScreenWidthDp)) 520.dp else 420.dp
     val shape = RoundedCornerShape(16.dp)
 
-    // Solid, opaque surface. The scrim behind this panel (added in EditorScreen) provides separation.
     Box(
         modifier = Modifier
             .widthIn(min = 300.dp, max = panelMaxWidth)
             .heightIn(max = 640.dp)
-            .windowInsetsPadding(WindowInsets.ime)
+            .padding(bottom = 16.dp)
             .clip(shape)
             .background(Am.Panel)
             .border(1.dp, Am.Line, shape)
@@ -331,10 +326,6 @@ private fun AiTextField(
         maxLines = maxLines,
         textStyle = TextStyle(color = Am.OnDark),
         colors = colors,
-        selectionColors = TextSelectionColors(
-            selectionHandleColor = Am.Accent,
-            selectionBackgroundColor = Am.Accent.copy(alpha = 0.25f),
-        ),
     )
 }
 
@@ -377,6 +368,8 @@ private fun runTool(service: AiAgentService, state: EditorState, tx: EditorTrans
     }
 }
 
+private data class AiError(val title: String, val detail: String?, val code: Int?)
+
 @Composable
 private fun AiErrorCard(error: AiError?, onDismiss: () -> Unit) {
     if (error == null) return
@@ -391,7 +384,7 @@ private fun AiErrorCard(error: AiError?, onDismiss: () -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(error.title, color = Am.Warning, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.FontWeight.Bold)
+                Text(error.title, color = Am.Warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Fermer", fontSize = 12.sp) }
             }
@@ -412,7 +405,7 @@ private fun AiErrorCard(error: AiError?, onDismiss: () -> Unit) {
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text("HTTP :", color = Am.OnDarkDim, fontSize = 11.sp)
                                 Spacer(Modifier.width(8.dp))
-                                Text(code.toString(), color = Am.OnDark, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.FontWeight.Bold)
+                                Text(code.toString(), color = Am.OnDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         error.detail?.let { detail ->
