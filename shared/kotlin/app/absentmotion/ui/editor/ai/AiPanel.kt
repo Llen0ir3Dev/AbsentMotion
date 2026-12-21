@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.aiagent.AiAgentService
+import app.absentmotion.aiagent.AiAgentBridge
+import app.absentmotion.aiagent.AiTask
+import app.absentmotion.aiagent.AiTaskState
 import app.absentmotion.aiagent.control.EditorTransaction
 import app.absentmotion.aiagent.core.AiCancellationToken
 import app.absentmotion.aiagent.core.AiConfigStore
@@ -58,6 +61,9 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val service = remember { AiAgentService(AiConfigStore(context)) }
     val tx = remember { EditorTransaction(state) }
+    val taskStore = remember { app.absentmotion.aiagent.AiTaskStore(context) }
+    val runtime = remember { app.absentmotion.aiagent.AiAgentRuntime(state, scope, AiConfigStore(context), taskStore) }
+    val bridge = remember { app.absentmotion.aiagent.AiAgentBridge(runtime, scope) }
     var tab by remember { mutableStateOf(AiTab.COMMAND) }
     var config by remember { mutableStateOf(AiProviderConfig()) }
     var instruction by remember { mutableStateOf("") }
@@ -68,6 +74,7 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var lastPlan by remember { mutableStateOf<AiPlanResult?>(null) }
     var lastError by remember { mutableStateOf<AiError?>(null) }
+    var currentTask by remember { mutableStateOf<AiTask?>(null) }
 
     LaunchedEffect(Unit) {
         config = withContext(Dispatchers.IO) { service.loadConfig() }
@@ -125,37 +132,27 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ActionButton("Planifier + exécuter", enabled = !busy && instruction.isNotBlank(), accent = true) {
-                                val token = AiCancellationToken(); cancel = token; busy = true; status = "Analyse du projet..."
+                                busy = true; status = "Création de la tâche..."
+                                val projectId = state.projectId
+                                val taskId = bridge.startTask(projectId, instruction, "Tâche IA") { t ->
+                                    currentTask = t
+                                    status = "Tâche prête"
+                                }
                                 scope.launch {
-                                    try {
-                                        val planResult = withContext(Dispatchers.IO) { service.plan(state, instruction, config, token) }
-                                        lastPlan = planResult
-                                        when (planResult) {
-                                            is AiPlanResult.Ready -> {
-                                                status = "Exécution du plan..."
-                                                val exec = withContext(Dispatchers.Default) { service.executePlan(state, tx, planResult.plan, approved = true) }
-                                                result = if (exec.ok) "Terminé.\n${exec.toJson().toString(2)}" else "Plan partiellement exécuté.\n${exec.toJson().toString(2)}"
-                                                status = if (exec.ok) "Terminé" else "Arrêté (rollback si échec)"
-                                            }
-                                            is AiPlanResult.Invalid -> {
-                                                result = "Plan invalide:\n${planResult.errors.joinToString("\n")}\n\n${planResult.rawText}"
-                                                status = "Plan invalide"
-                                            }
-                                            is AiPlanResult.Error -> {
-                                                result = planResult.message + "\n\n" + planResult.rawText
-                                                status = "Erreur de planification"
-                                            }
+                                    bridge.runFull(taskId) { t ->
+                                        currentTask = t
+                                        busy = false
+                                        status = when (t.state) {
+                                            app.absentmotion.aiagent.AiTaskState.COMPLETED -> "Terminé"
+                                            app.absentmotion.aiagent.AiTaskState.FAILED -> "Échec"
+                                            app.absentmotion.aiagent.AiTaskState.CANCELLED -> "Annulé"
+                                            else -> "En cours"
                                         }
-                                    } catch (e: Exception) {
-                                        status = "Erreur"
-                                        val code = if (e is AiProviderException) e.statusCode else null
-                                        lastError = AiError(
-                                            title = "Échec de la requête IA",
-                                            detail = e.message,
-                                            code = code,
-                                        )
-                                        result = e.message.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
-                                    } finally { busy = false }
+                                        result = t.summary.takeIf { it.isNotBlank() } ?: ""
+                                        if (t.lastError != null) {
+                                            lastError = app.absentmotion.aiagent.AiError("Erreur tâche", t.lastError, null)
+                                        }
+                                    }
                                 }
                             }
                             ActionButton("Répondre", enabled = !busy && instruction.isNotBlank()) {
@@ -180,6 +177,33 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                         }
                         if (busy) {
                             TextButton(onClick = { cancel?.cancel(); status = "Annulé" }) { Text("Annuler", color = Am.OnDarkDim) }
+                        }
+                        currentTask?.let { task ->
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
+                            Text("Tâche: ${task.title}", color = Am.OnDark, fontSize = 12.sp)
+                            Text("État: ${task.state.name} • ${task.completedStepIds.size}/${task.steps.size} étapes", color = Am.OnDarkDim, fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (task.state == app.absentmotion.aiagent.AiTaskState.INTERRUPTED || task.state == app.absentmotion.aiagent.AiTaskState.FAILED) {
+                                    ActionButton("Reprendre", accent = true) {
+                                        scope.launch {
+                                            bridge.runFull(task.id) { t ->
+                                                currentTask = t
+                                                busy = false
+                                                status = when (t.state) {
+                                                    app.absentmotion.aiagent.AiTaskState.COMPLETED -> "Terminé"
+                                                    app.absentmotion.aiagent.AiTaskState.FAILED -> "Échec"
+                                                    else -> "En cours"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                ActionButton("Annuler") {
+                                    bridge.cancelTask(task.id)
+                                    currentTask = currentTask?.copy(state = app.absentmotion.aiagent.AiTaskState.CANCELLED)
+                                    status = "Annulé"
+                                }
+                            }
                         }
                     }
 
