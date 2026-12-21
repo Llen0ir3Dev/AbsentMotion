@@ -42,6 +42,7 @@ import app.absentmotion.aiagent.control.EditorTransaction
 import app.absentmotion.aiagent.core.AiCancellationToken
 import app.absentmotion.aiagent.core.AiConfigStore
 import app.absentmotion.aiagent.core.AiProviderConfig
+import app.absentmotion.aiagent.core.AiProviderException
 import app.absentmotion.aiagent.core.AiProviderType
 import app.absentmotion.aiagent.planner.AiPlanResult
 import app.absentmotion.editor.EditorState
@@ -52,6 +53,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class AiTab { COMMAND, QUICK, STYLE, SETTINGS }
+
+private data class AiError(val title: String, val detail: String?, val code: Int?)
 
 @Composable
 fun AiPanel(state: EditorState, onClose: () -> Unit) {
@@ -68,6 +71,7 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
     var cancel by remember { mutableStateOf<AiCancellationToken?>(null) }
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var lastPlan by remember { mutableStateOf<AiPlanResult?>(null) }
+    var lastError by remember { mutableStateOf<AiError?>(null) }
 
     LaunchedEffect(Unit) {
         config = withContext(Dispatchers.IO) { service.loadConfig() }
@@ -149,7 +153,13 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                                         }
                                     } catch (e: Exception) {
                                         status = "Erreur"
-                                        result = e.message ?: e::class.java.simpleName
+                                        val code = if (e is AiProviderException) e.statusCode else null
+                                        lastError = AiError(
+                                            title = "Échec de la requête IA",
+                                            detail = e.message,
+                                            code = code,
+                                        )
+                                        result = e.message.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
                                     } finally { busy = false }
                                 }
                             }
@@ -162,7 +172,13 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                                         status = "Réponse reçue"
                                     } catch (e: Exception) {
                                         status = "Erreur"
-                                        result = e.message ?: e::class.java.simpleName
+                                        val code = if (e is AiProviderException) e.statusCode else null
+                                        lastError = AiError(
+                                            title = "Échec de la requête IA",
+                                            detail = e.message,
+                                            code = code,
+                                        )
+                                        result = e.message.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
                                     } finally { busy = false }
                                 }
                             }
@@ -269,6 +285,7 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                     Text("Résultat", color = Am.OnDarkDim, fontSize = 12.sp)
                     Text(result, color = Am.OnDark, fontSize = 12.sp)
                 }
+                AiErrorCard(lastError, onDismiss = { lastError = null })
                 Text("Statut: $status", color = if (busy) Am.Accent else Am.OnDarkDim, fontSize = 12.sp)
             }
         }
@@ -357,5 +374,53 @@ private fun runTool(service: AiAgentService, state: EditorState, tx: EditorTrans
                 .getOrElse { app.absentmotion.aiagent.tools.ToolResult(ok = false, error = it.message ?: "error") }
         }
         onDone(res.toJson().toString(2))
+    }
+}
+
+@Composable
+private fun AiErrorCard(error: AiError?, onDismiss: () -> Unit) {
+    if (error == null) return
+    var expanded by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Am.Warning.copy(alpha = 0.10f))
+            .border(1.dp, Am.Warning.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .padding(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(error.title, color = Am.Warning, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Fermer", fontSize = 12.sp) }
+            }
+            error.detail?.let {
+                Text(it, color = Am.OnDark, fontSize = 12.sp)
+            }
+            if (error.code != null || error.detail != null) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Text(if (expanded) "Masquer les détails" else "Détails techniques", color = Am.OnDarkDim, fontSize = 11.sp)
+                }
+                if (expanded) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        error.code?.let { code ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text("HTTP :", color = Am.OnDarkDim, fontSize = 11.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(code.toString(), color = Am.OnDark, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.FontWeight.Bold)
+                            }
+                        }
+                        error.detail?.let { detail ->
+                            Text("Détail : $detail", color = Am.OnDark, fontSize = 11.sp, maxLines = 4)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
