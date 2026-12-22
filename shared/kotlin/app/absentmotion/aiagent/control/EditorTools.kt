@@ -885,3 +885,45 @@ private fun parseColor(c: String, default: Int): Int {
         default
     }
 }
+
+fun buildReadWriteToolRegistry(state: EditorState, tx: EditorTransaction): EditorToolRegistry {
+    return EditorToolRegistry(
+        listOf(
+            // Project control
+            InspectProjectSettingsTool(state),
+            ModifyProjectSettingsTool(state),
+            // Clip control
+            SelectClipTool(state),
+            TrimClipTool(state),
+            SplitClipTool(state),
+            MoveClipTool(state),
+            DuplicateClipTool(state),
+            DeleteClipTool(state),
+            DetectSilenceTool(state),
+            RemoveSilenceTool(state),
+            // Layer control
+            SetLayerVisibilityTool(state),
+            SetLayerLockTool(state),
+            SetLayerTransformTool(state),
+            SetLayerOpacityTool(state),
+            // Content creation
+            CreateTextLayerTool(state),
+            CreateShapeLayerTool(state),
+            ModifyTextLayerTool(state),
+            CreateCameraLayerTool(state),
+            CreateLightLayerTool(state),
+            // Animation control
+            AddKeyframeTool(state),
+            InspectKeyframesTool(state),
+            // Effects control
+            InspectEffectCatalogTool(state),
+            ApplyEffectTool(state),
+            ModifyEffectParamTool(state),
+            // Undo/redo
+            UndoTool(state),
+            RedoTool(state),
+            AISnapshotTool(state, tx),
+            AIRollbackTool(state, tx)
+        )
+    )
+}
