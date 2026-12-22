@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.aiagent.AiAgentService
@@ -150,7 +154,7 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                                         }
                                         result = t.summary.takeIf { it.isNotBlank() } ?: ""
                                         if (t.lastError != null) {
-                                            lastError = app.absentmotion.aiagent.AiError("Erreur tâche", t.lastError, null)
+                                            lastError = AiError("Erreur tâche", t.lastError, null)
                                         }
                                     }
                                 }
@@ -170,7 +174,7 @@ fun AiPanel(state: EditorState, onClose: () -> Unit) {
                                             detail = e.message,
                                             code = code,
                                         )
-                                        result = e.message.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+                                        result = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
                                     } finally { busy = false }
                                 }
                             }
@@ -318,12 +322,12 @@ private fun AiTextField(
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
-    visualTransformation: androidx.compose.ui.text.input.VisualTransformation? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     enabled: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = 1,
 ) {
-    val colors = OutlinedTextFieldDefaults.outlinedTextFieldColors(
+    val colors = OutlinedTextFieldDefaults.colors(
         unfocusedContainerColor = Am.Field,
         focusedContainerColor = Am.FieldHi,
         disabledContainerColor = Am.Field.copy(alpha = 0.4f),
@@ -337,6 +341,7 @@ private fun AiTextField(
         unfocusedBorderColor = Am.Line,
         focusedBorderColor = Am.Accent,
         disabledBorderColor = Am.Line.copy(alpha = 0.5f),
+        cursorColor = Am.Accent,
     )
     OutlinedTextField(
         value = value,

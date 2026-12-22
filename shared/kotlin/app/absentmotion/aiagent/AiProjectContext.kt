@@ -170,26 +170,37 @@ object AiProjectContextBuilder {
         }
         val media = scene.media.mapIndexed { index, m ->
             AiMediaInfo(
-                id = m.id.toString(),
+                id = index.toString(),
                 uri = m.uri,
                 title = m.title,
-                kind = if (m.video) "video" else "image",
+                kind = if (m.type.contains("video", ignoreCase = true)) "video" else "image",
                 durationMs = m.duration.toInt().coerceAtLeast(0),
             )
         }
-        val effects = base.listAvailableEffects(state).mapNotNull { o ->
-            val id = o.optString("id", "")
-            if (id.isBlank()) null else
-            AiEffectInfo(
-                id = id,
-                key = o.optString("key", ""),
-                name = o.optString("name", id),
-                category = o.optString("category", ""),
-                paramCount = o.optInt("paramCount", 0),
-            )
+        val effectsArr = base.listAvailableEffects(state)
+        val effects = buildList {
+            for (i in 0 until effectsArr.length()) {
+                val o = effectsArr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "")
+                if (id.isBlank()) continue
+                add(
+                    AiEffectInfo(
+                        id = id,
+                        key = o.optString("key", ""),
+                        name = o.optString("name", id),
+                        category = o.optString("category", ""),
+                        paramCount = o.optInt("paramCount", 0),
+                    )
+                )
+            }
         }
-        val transitions = base.listAvailableTransitions().mapNotNull { o ->
-            o.optString("group", "")
+        val transitionsArr = base.listAvailableTransitions()
+        val transitions = buildList {
+            for (i in 0 until transitionsArr.length()) {
+                val o = transitionsArr.optJSONObject(i) ?: continue
+                val g = o.optString("group", "")
+                if (g.isNotBlank()) add(g)
+            }
         }.takeIf { it.isNotEmpty() } ?: listOf("Fade", "Crossfade", "Slide Left", "Slide Right")
         return AiProjectContext(
             projectId = projectId,

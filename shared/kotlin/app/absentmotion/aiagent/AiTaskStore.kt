@@ -1,6 +1,8 @@
 package app.absentmotion.aiagent
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,13 +34,15 @@ class AiTaskStore(private val context: Context) {
             val root = JSONObject(indexFile.readText())
             val projects = root.optJSONObject("projects") ?: JSONObject()
             val out = mutableMapOf<String, MutableList<String>>()
-            projects.keys().forEach { pid ->
-                out[pid] = buildList {
-                    val arr = projects.optJSONArray(pid) ?: JSONArray()
-                    for (i in 0 until arr.length()) add(arr.optString(i, ""))
-                }
+            val keys = projects.keys()
+            while (keys.hasNext()) {
+                val pid = keys.next()
+                val arr = projects.optJSONArray(pid) ?: JSONArray()
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) list.add(arr.optString(i, ""))
+                out[pid] = list
             }
-            out.toMap()
+            out
         }.getOrDefault(emptyMap())
     }
 
@@ -60,8 +64,9 @@ class AiTaskStore(private val context: Context) {
             taskFile(task.id).writeText(task.toJson().toString(2))
             cache[task.id] = task
             val index = loadIndex().toMutableMap()
-            val tasks = index.getOrPut(task.projectId) { mutableListOf() }
+            val tasks = index.getOrPut(task.projectId) { mutableListOf() }.toMutableList()
             if (task.id !in tasks) tasks.add(task.id)
+            index[task.projectId] = tasks
             saveIndex(index)
         }
     }

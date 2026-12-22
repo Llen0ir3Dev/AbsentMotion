@@ -47,7 +47,8 @@ object AiCapabilityDetector {
         val supportsStructuredOutput = supportsToolCalling || idLower.contains("json")
 
         // Autonomous editing reliability: needs tool calling + text generation
-        val reliable = supportsText && supportsToolCalling && model.contextLength != null && model.contextLength!! >= 32_000
+        val supportsText = true
+        val reliable = supportsText && supportsToolCalling && (model.contextLength ?: 0) >= 32_000
 
         return ModelCapabilities(
             id = model.id,

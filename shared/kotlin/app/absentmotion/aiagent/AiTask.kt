@@ -27,7 +27,18 @@ data class AiTaskStep(
     val result: JSONObject? = null,
     val error: String? = null,
     val executedAtMs: Long = 0,
-)
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("tool", tool)
+        put("args", args)
+        put("reason", reason)
+        put("state", state.name)
+        if (result != null) put("result", result) else put("result", JSONObject.NULL)
+        if (error != null) put("error", error) else put("error", JSONObject.NULL)
+        put("executedAtMs", executedAtMs)
+    }
+}
 
 enum class AiStepState { PENDING, RUNNING, COMPLETED, FAILED, SKIPPED }
 
@@ -54,37 +65,37 @@ data class AiTask(
 ) {
     fun withState(state: AiTaskState): AiTask = copy(state = state, updatedAtMs = System.currentTimeMillis())
     fun withTitle(title: String): AiTask = copy(title = title, updatedAtMs = System.currentTimeMillis())
-    fun withObjective(objective: String): AiTask = copy(objective = objective, updatedAtMs = System.currentTimeMs())
+    fun withObjective(objective: String): AiTask = copy(objective = objective, updatedAtMs = System.currentTimeMillis())
     fun withModel(model: String, provider: String): AiTask =
         copy(model = model, provider = provider, updatedAtMs = System.currentTimeMillis())
-    fun withSummary(summary: String): AiTask = copy(summary = summary, updatedAtMs = System.currentTimeMs())
-    fun withError(error: String?): AiTask = copy(lastError = error, updatedAtMs = System.currentTimeMs())
+    fun withSummary(summary: String): AiTask = copy(summary = summary, updatedAtMs = System.currentTimeMillis())
+    fun withError(error: String?): AiTask = copy(lastError = error, updatedAtMs = System.currentTimeMillis())
     fun withCheckpoint(checkpoint: String): AiTask =
-        copy(currentCheckpoint = checkpoint, updatedAtMs = System.currentTimeMs())
+        copy(currentCheckpoint = checkpoint, updatedAtMs = System.currentTimeMillis())
     fun withSteps(steps: List<AiTaskStep>): AiTask =
-        copy(steps = steps, updatedAtMs = System.currentTimeMs())
+        copy(steps = steps, updatedAtMs = System.currentTimeMillis())
     fun addStep(step: AiTaskStep): AiTask =
-        copy(steps = steps + step, updatedAtMs = System.currentTimeMs())
+        copy(steps = steps + step, updatedAtMs = System.currentTimeMillis())
     fun markStepCompleted(stepId: String, result: JSONObject?): AiTask {
         val newSteps = steps.map { s ->
-            if (s.id == stepId) s.copy(state = AiStepState.COMPLETED, result = result, executedAtMs = System.currentTimeMs()) else s
+            if (s.id == stepId) s.copy(state = AiStepState.COMPLETED, result = result, executedAtMs = System.currentTimeMillis()) else s
         }
-        val completed = (completedStepIds + stepId).toSet().sortedList()
+        val completed = (completedStepIds + stepId).distinct().sorted()
         return copy(
             steps = newSteps,
             completedStepIds = completed,
             pendingStepIndex = (pendingStepIndex + 1).coerceAtMost(steps.size),
-            updatedAtMs = System.currentTimeMs(),
+            updatedAtMs = System.currentTimeMillis(),
         )
     }
     fun markStepFailed(stepId: String, error: String): AiTask {
         val newSteps = steps.map { s ->
-            if (s.id == stepId) s.copy(state = AiStepState.FAILED, error = error, executedAtMs = System.currentTimeMs()) else s
+            if (s.id == stepId) s.copy(state = AiStepState.FAILED, error = error, executedAtMs = System.currentTimeMillis()) else s
         }
-        val failed = (failedStepIds + stepId).toSet().sortedList()
-        return copy(steps = newSteps, failedStepIds = failed, lastError = error, updatedAtMs = System.currentTimeMs())
+        val failed = (failedStepIds + stepId).distinct().sorted()
+        return copy(steps = newSteps, failedStepIds = failed, lastError = error, updatedAtMs = System.currentTimeMillis())
     }
-    fun pendingStep(): AiTaskStep? = steps.getOrNull(pendingStepIndex).takeIf { it.state == AiStepState.PENDING }
+    fun pendingStep(): AiTaskStep? = steps.getOrNull(pendingStepIndex)?.takeIf { it.state == AiStepState.PENDING }
     fun remainingSteps(): List<AiTaskStep> = steps.filter { it.state != AiStepState.COMPLETED }
 
     fun toJson(): JSONObject = JSONObject().apply {

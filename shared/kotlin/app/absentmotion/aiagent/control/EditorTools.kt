@@ -15,6 +15,9 @@ import app.absentmotion.model.pinnedPath
 import app.absentmotion.model.withPinnedClock
 import app.absentmotion.model.withSplit
 import app.absentmotion.model.trimmedTo
+import app.absentmotion.model.formatColor
+import app.absentmotion.model.formatFloats
+import app.absentmotion.model.withContent
 import app.absentmotion.audio.soundUri
 import org.json.JSONArray
 import org.json.JSONObject
@@ -695,6 +698,7 @@ class AISnapshotTool(private val state: EditorState, private val tx: EditorTrans
 /**
  * Content creation: create text, shape, camera, light layers.
  */
+
 class CreateTextLayerTool(private val state: EditorState) : EditorTool() {
     override val name = "create_text_layer"
     override val description = "Creates a new editable text layer at the given position."
@@ -703,9 +707,7 @@ class CreateTextLayerTool(private val state: EditorState) : EditorTool() {
         ToolArg("x", "number", "Center X position", required = false),
         ToolArg("y", "number", "Center Y position", required = false),
         ToolArg("fontSize", "number", "Font size in pt", required = false),
-        ToolArg("font", "string", "Font family (default Roboto)", required = false),
-        ToolArg("color", "string", "Text color as #RRGGBBAA or #RRGGBB", required = false),
-        ToolArg("align", "string", "Text alignment: left, center, right", required = false),
+        ToolArg("color", "string", "Text color as #AARRGGBB or #RRGGBB", required = false),
         ToolArg("durationMs", "number", "Layer duration in ms", required = false),
     )
     override fun run(input: JSONObject): ToolResult {
@@ -713,25 +715,22 @@ class CreateTextLayerTool(private val state: EditorState) : EditorTool() {
             ?: return ToolResult(ok = false, error = "text is required")
         val id = Layer.newId()
         val startMs = state.timeMs
-        val durationMs = input.optInt("durationMs", (state.scene.settings.defaultLayerDuration * 1000.0).toInt())
-        val endMs = startMs + durationMs.coerceAtLeast(1000)
+        val durationMs = input.optInt("durationMs", 3000).coerceAtLeast(300)
+        val endMs = startMs + durationMs
         val x = input.optDouble("x", state.scene.width / 2.0).toFloat()
         val y = input.optDouble("y", state.scene.height / 2.0).toFloat()
         val fontSize = input.optDouble("fontSize", 18.0).toFloat()
-        val font = input.optString("font", "googlefonts?name=Roboto&weight=400")
-        val align = input.optString("align", "left").takeIf { it in listOf("left", "center", "right") } ?: "left"
-        val colorStr = input.optString("color", "").takeIf { it.isNotBlank() }
-        val color = colorStr?.let { parseColor(it) } ?: 0xFF7F7F7F.toInt()
+        val color = parseColor(input.optString("color", ""), 0xFF7F7F7F.toInt())
         val layer = Layer(XmlNode("text", linkedMapOf(
             "id" to "$id",
             "startTime" to "$startMs",
             "endTime" to "$endMs",
             "fillType" to "color",
             "mediaFillMode" to "fill",
-            "size" to formatFloats(floatArrayOf(fontSize)),
-            "font" to font,
+            "size" to String.format(java.util.Locale.US, "%.6f", fontSize),
+            "font" to "googlefonts?name=Roboto&weight=400",
             "wrapWidth" to "512",
-            "align" to align,
+            "align" to "left",
             "textMetrics" to "pixel",
         ))).withTransform("location", x, y, 0f)
             .withFill("color", color)
@@ -739,34 +738,19 @@ class CreateTextLayerTool(private val state: EditorState) : EditorTool() {
         state.edit(key = "ai-create-text-layer") { it.add(layer) }
         state.selectedId = id
         return ToolResult(true, JSONObject().apply {
-            put("layerId", id)
-            put("kind", "text")
-            put("startMs", startMs)
-            put("endMs", endMs)
+            put("layerId", id); put("kind", "text"); put("startMs", startMs); put("endMs", endMs)
         })
-    }
-
-    private fun parseColor(c: String): Int {
-        return try {
-            var hex = c.replace("#", "")
-            if (hex.length == 6) hex = "ff" + hex
-            java.lang.Long.parseLong(hex, 16).toInt()
-        } catch (e: Exception) {
-            0xFF7F7F7F.toInt()
-        }
     }
 }
 
 class CreateShapeLayerTool(private val state: EditorState) : EditorTool() {
     override val name = "create_shape_layer"
-    override val description = "Creates a new shape layer (rect, circle, etc.)."
+    override val description = "Creates a new shape layer. Shape ids: .rect, .oval, .triangle, .star, .arrow, etc."
     override val args = listOf(
-        ToolArg("shape", "string", "Shape id: .rect, .circle, .line, .triangle, .arc, .plus, etc.", required = true),
+        ToolArg("shape", "string", "Shape id (e.g. .rect, .oval)", required = true),
         ToolArg("x", "number", "Center X position", required = false),
         ToolArg("y", "number", "Center Y position", required = false),
-        ToolArg("width", "number", "Width in px", required = false),
-        ToolArg("height", "number", "Height in px", required = false),
-        ToolArg("color", "string", "Fill color as #RRGGBBAA or #RRGGBB", required = false),
+        ToolArg("color", "string", "Fill color as #AARRGGBB or #RRGGBB", required = false),
         ToolArg("durationMs", "number", "Layer duration in ms", required = false),
     )
     override fun run(input: JSONObject): ToolResult {
@@ -774,14 +758,11 @@ class CreateShapeLayerTool(private val state: EditorState) : EditorTool() {
             ?: return ToolResult(ok = false, error = "shape is required")
         val id = Layer.newId()
         val startMs = state.timeMs
-        val durationMs = input.optInt("durationMs", (state.scene.settings.defaultLayerDuration * 1000.0).toInt())
-        val endMs = startMs + durationMs.coerceAtLeast(1000)
+        val durationMs = input.optInt("durationMs", 3000).coerceAtLeast(300)
+        val endMs = startMs + durationMs
         val x = input.optDouble("x", state.scene.width / 2.0).toFloat()
         val y = input.optDouble("y", state.scene.height / 2.0).toFloat()
-        val w = input.optDouble("width", 200.0).toFloat()
-        val h = input.optDouble("height", 200.0).toFloat()
-        val colorStr = input.optString("color", "").takeIf { it.isNotBlank() }
-        val color = colorStr?.let { parseColor(it) } ?: randomColor()
+        val color = parseColor(input.optString("color", ""), 0xFF7F3FBF.toInt())
         val attrs = linkedMapOf(
             "id" to "$id",
             "label" to "$shapeId $id",
@@ -798,76 +779,31 @@ class CreateShapeLayerTool(private val state: EditorState) : EditorTool() {
         state.edit(key = "ai-create-shape-layer") { it.add(Layer(node)) }
         state.selectedId = id
         return ToolResult(true, JSONObject().apply {
-            put("layerId", id)
-            put("kind", "shape")
-            put("shape", shapeId)
-            put("startMs", startMs)
-            put("endMs", endMs)
+            put("layerId", id); put("kind", "shape"); put("shape", shapeId); put("startMs", startMs); put("endMs", endMs)
         })
-    }
-
-    private fun parseColor(c: String): Int {
-        return try {
-            var hex = c.replace("#", "")
-            if (hex.length == 6) hex = "ff" + hex
-            java.lang.Long.parseLong(hex, 16).toInt()
-        } catch (e: Exception) {
-            randomColor()
-        }
-    }
-
-    private fun randomColor(): Int {
-        val r = kotlin.random.Random.nextFloat() * 0.3f + 0.35f
-        val g = kotlin.random.Random.nextFloat() * 0.3f + 0.35f
-        val b = kotlin.random.Random.nextFloat() * 0.3f + 0.35f
-        return android.graphics.Color.HSVToColor(floatArrayOf(kotlin.random.Random.nextFloat() * 360f, r, g))
     }
 }
 
 class ModifyTextLayerTool(private val state: EditorState) : EditorTool() {
     override val name = "modify_text_layer"
-    override val description = "Modifies text layer content, font, size, color or alignment."
+    override val description = "Modifies text layer content or color."
     override val args = listOf(
         ToolArg("layerId", "integer", "ID of the text layer", required = true),
         ToolArg("text", "string", "New text content", required = false),
-        ToolArg("fontSize", "number", "Font size in pt", required = false),
-        ToolArg("font", "string", "Font family", required = false),
-        ToolArg("color", "string", "Text color as #RRGGBBAA or #RRGGBB", required = false),
-        ToolArg("align", "string", "Text alignment: left, center, right", required = false),
+        ToolArg("color", "string", "Text color as #AARRGGBB or #RRGGBB", required = false),
     )
     override fun run(input: JSONObject): ToolResult {
         val id = input.optLong("layerId", -1L)
         val layer = state.scene.layer(id) ?: return ToolResult(ok = false, error = "Layer $id not found")
         if (layer.kind != "text") return ToolResult(ok = false, error = "Layer $id is not a text layer")
-        var updated: app.absentmotion.model.Layer = layer
-        if (input.has("text")) {
-            updated = updated.withContent(input.getString("text"))
-        }
-        if (input.has("fontSize")) {
-            updated = updated.withTextSize(input.getDouble("fontSize").toFloat())
-        }
-        if (input.has("font")) {
-            updated = updated.withFont(input.getString("font"))
-        }
+        var updated = layer
+        if (input.has("text")) updated = updated.withContent(input.optString("text", ""))
         if (input.has("color")) {
-            val colorStr = input.getString("color")
-            val color = try {
-                var hex = colorStr.replace("#", "")
-                if (hex.length == 6) hex = "ff" + hex
-                java.lang.Long.parseLong(hex, 16).toInt()
-            } catch (e: Exception) {
-                return ToolResult(ok = false, error = "Invalid color: $colorStr")
-            }
+            val color = parseColor(input.optString("color", ""), layer.fillColor)
             updated = updated.withFill("color", color)
         }
-        if (input.has("align")) {
-            updated = updated.withTextAlign(input.getString("align"))
-        }
         state.edit(key = "ai-modify-text-layer-$id") { it.update(id) { updated } }
-        return ToolResult(true, JSONObject().apply {
-            put("layerId", id)
-            put("kind", "text")
-        })
+        return ToolResult(true, JSONObject().apply { put("layerId", id); put("kind", "text") })
     }
 }
 
@@ -876,37 +812,30 @@ class CreateCameraLayerTool(private val state: EditorState) : EditorTool() {
     override val description = "Creates a new virtual camera layer."
     override val args = listOf(
         ToolArg("durationMs", "number", "Layer duration in ms", required = false),
-        ToolArg("type", "string", "Camera type: perspective or orthographic", required = false),
     )
     override fun run(input: JSONObject): ToolResult {
         val id = Layer.newId()
         val startMs = state.timeMs
-        val durationMs = input.optInt("durationMs", (state.scene.settings.defaultLayerDuration * 1000.0).toInt())
-        val endMs = startMs + durationMs.coerceAtLeast(1000)
-        val type = input.optString("type", "perspective")
-        val zoom = state.scene.cameraZoom
+        val durationMs = input.optInt("durationMs", 3000).coerceAtLeast(300)
+        val endMs = startMs + durationMs
+        val zoom = state.scene.height.toFloat()
         val attrs = linkedMapOf(
             "id" to "$id",
             "label" to "Caméra $id",
             "startTime" to "$startMs",
             "endTime" to "$endMs",
-            "type" to type,
+            "type" to "perspective",
         )
         fun value(name: String, v: Float) = XmlNode(name, mapOf("value" to formatFloats(floatArrayOf(v))))
         val node = XmlNode("camera", attrs, listOf(
             XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, -zoom)))))),
             value("fov", 60f),
-            XmlNode("focus-blur", mapOf("enabled" to "false"), listOf(value("strength", 0.5f), value("depth-of-field", zoom / 10), value("distance", zoom))),
-            XmlNode("fog", mapOf("enabled" to "false"), listOf(XmlNode("color", mapOf("value" to "#ffffffff")), value("near-z", zoom), value("far-z", zoom * 2))),
+            XmlNode("focus-blur", mapOf("enabled" to "false"), listOf(value("strength", 0.5f), value("depth-of-field", zoom / 10f), value("distance", zoom))),
+            XmlNode("fog", mapOf("enabled" to "false"), listOf(XmlNode("color", mapOf("value" to "#ffffffff")), value("near-z", zoom), value("far-z", zoom * 2f))),
         ))
         state.edit(key = "ai-create-camera-layer") { it.add(Layer(node)) }
         state.selectedId = id
-        return ToolResult(true, JSONObject().apply {
-            put("layerId", id)
-            put("kind", "camera")
-            put("startMs", startMs)
-            put("endMs", endMs)
-        })
+        return ToolResult(true, JSONObject().apply { put("layerId", id); put("kind", "camera"); put("startMs", startMs); put("endMs", endMs) })
     }
 }
 
@@ -915,89 +844,44 @@ class CreateLightLayerTool(private val state: EditorState) : EditorTool() {
     override val description = "Creates a new light layer."
     override val args = listOf(
         ToolArg("durationMs", "number", "Layer duration in ms", required = false),
-        ToolArg("color", "string", "Light color as #RRGGBBAA or #RRGGBB", required = false),
         ToolArg("intensity", "number", "Light intensity", required = false),
     )
     override fun run(input: JSONObject): ToolResult {
         val id = Layer.newId()
         val startMs = state.timeMs
-        val durationMs = input.optInt("durationMs", (state.scene.settings.defaultLayerDuration * 1000.0).toInt())
-        val endMs = startMs + durationMs.coerceAtLeast(1000)
-        val colorStr = input.optString("color", "#ffffffff")
-        val color = try {
-            var hex = colorStr.replace("#", "")
-            if (hex.length == 6) hex = "ff" + hex
-            java.lang.Long.parseLong(hex, 16).toInt()
-        } catch (e: Exception) {
-            0xFFFFFFFF.toInt()
-        }
+        val durationMs = input.optInt("durationMs", 3000).coerceAtLeast(300)
+        val endMs = startMs + durationMs
         val intensity = input.optDouble("intensity", 1.0).toFloat()
-        val zoom = state.scene.cameraZoom
         val attrs = linkedMapOf(
             "id" to "$id",
             "label" to "Lumière $id",
             "startTime" to "$startMs",
             "endTime" to "$endMs",
-            "type" to "directional",
+            "type" to "point",
         )
+        fun value(name: String, v: Float) = XmlNode(name, mapOf("value" to formatFloats(floatArrayOf(v))))
         val node = XmlNode("light", attrs, listOf(
-            XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, -zoom)))))),
-            XmlNode("property", mapOf("name" to "color", "type" to "color", "value" to formatColor(color))),
-            XmlNode("property", mapOf("name" to "intensity", "type" to "float", "value" to formatFloats(floatArrayOf(intensity)))),
-            XmlNode("property", mapOf("name" to "falloff", "type" to "float", "value" to formatFloats(floatArrayOf(1f)))),
+            XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, -500f)))))),
+            value("intensity", intensity),
+            XmlNode("color", mapOf("value" to "#ffffffff")),
         ))
         state.edit(key = "ai-create-light-layer") { it.add(Layer(node)) }
         state.selectedId = id
-        return ToolResult(true, JSONObject().apply {
-            put("layerId", id)
-            put("kind", "light")
-            put("startMs", startMs)
-            put("endMs", endMs)
-        })
+        return ToolResult(true, JSONObject().apply { put("layerId", id); put("kind", "light"); put("startMs", startMs); put("endMs", endMs) })
     }
 }
 
-/**
- * Builds the complete read-write tool registry for Milestone 2.
- */
-fun buildReadWriteToolRegistry(state: EditorState, tx: EditorTransaction): EditorToolRegistry {
-    return EditorToolRegistry(
-        listOf(
-            // Project control
-            InspectProjectSettingsTool(state),
-            ModifyProjectSettingsTool(state),
-            // Clip control
-            SelectClipTool(state),
-            TrimClipTool(state),
-            SplitClipTool(state),
-            MoveClipTool(state),
-            DuplicateClipTool(state),
-            DeleteClipTool(state),
-            DetectSilenceTool(state),
-            RemoveSilenceTool(state),
-            // Layer control
-            SetLayerVisibilityTool(state),
-            SetLayerLockTool(state),
-            SetLayerTransformTool(state),
-            SetLayerOpacityTool(state),
-            // Content creation
-            CreateTextLayerTool(state),
-            CreateShapeLayerTool(state),
-            ModifyTextLayerTool(state),
-            CreateCameraLayerTool(state),
-            CreateLightLayerTool(state),
-            // Animation control
-            AddKeyframeTool(state),
-            InspectKeyframesTool(state),
-            // Effects control
-            InspectEffectCatalogTool(state),
-            ApplyEffectTool(state),
-            ModifyEffectParamTool(state),
-            // Undo/redo
-            UndoTool(state),
-            RedoTool(state),
-            AISnapshotTool(state, tx),
-            AIRollbackTool(state, tx)
-        )
-    )
+private fun parseColor(c: String, default: Int): Int {
+    if (c.isBlank()) return default
+    return try {
+        var hex = c.trim().removePrefix("#")
+        when (hex.length) {
+            6 -> hex = "ff$hex"
+            8 -> {}
+            else -> return default
+        }
+        java.lang.Long.parseLong(hex, 16).toInt()
+    } catch (_: Exception) {
+        default
+    }
 }

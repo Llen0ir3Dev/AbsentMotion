@@ -97,7 +97,7 @@ class AiAgentRuntime(
                     val tool = tools.get(name)!!
                     put(name, JSONObject().apply {
                         put("description", tool.description)
-                        put("args", tool.schema().params)
+                        put("args", tool.schema().parameters)
                     })
                 }
             })

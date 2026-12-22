@@ -82,7 +82,7 @@ object AiReferenceResolver {
      * Resolve multiple layers for references like "all clips on this track".
      */
     fun resolveAll(reference: String?, state: EditorState): List<Long> {
-        val ref = reference?.trim().lowercase() ?: return emptyList()
+        val ref = reference?.trim()?.lowercase() ?: return emptyList()
         val scene = state.scene
         return when {
             ref in listOf("all clips", "all layers", "every layer", "all layers on this track") ->
